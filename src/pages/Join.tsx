@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { GiftDivider, Holly, SantaPeek, Splash } from "../components/ui";
+import { GiftDivider, SantaPeek, Splash } from "../components/ui";
 import { LoginPage } from "./Login";
 
 export function JoinPage() {
@@ -39,11 +39,9 @@ export function JoinPage() {
     <main className="screen centered">
       <div className="santa-stage">
         <SantaPeek />
-        <div className="card card-snow" style={{ textAlign: "center" }}>
-          <Holly className="holly-tl" />
-          <Holly className="holly-br" />
+        <div className="card" style={{ textAlign: "center" }}>
           <GiftDivider />
-          <h1 className="display" style={{ fontSize: 32, margin: "6px 0" }}>Вступаем в группу…</h1>
+          <h1 className="display" style={{ fontSize: 30, margin: "6px 0" }}>Вступаем в группу…</h1>
           {error ? (
             <>
               <div className="banner">{error}</div>

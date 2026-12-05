@@ -2,7 +2,6 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatKzt } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { IconSparkles } from "./ui";
 
 type Idea = { title: string; why: string; approxKzt: number };
 type Preview = { title: string | null; image: string | null; priceKzt: number | null; note: string };
@@ -55,10 +54,7 @@ export function GiftHints({ groupId, budget }: { groupId: string; budget: number
   return (
     <details className="details-box">
       <summary>
-        <span className="row" style={{ gap: 6 }}>
-          <IconSparkles size={16} />
-          Не знаете что подарить? 3 идеи до {formatKzt(budget)}
-        </span>
+        <span>3 идеи подарка до {formatKzt(budget)}</span>
       </summary>
       <div style={{ marginTop: 10 }}>
         <button type="button" className="btn btn-pine" disabled={busy} onClick={load}>
@@ -96,25 +92,25 @@ export function ElfAsk({ assignmentId }: { assignmentId: string }) {
       setQuestion("");
       setSent(true);
     } catch (askError) {
-      setError(askError instanceof Error ? askError.message : "Эльф не ушёл");
+      setError(askError instanceof Error ? askError.message : "Не удалось отправить");
     }
   }
 
   return (
     <details className="details-box">
       <summary>
-        <span>🧝 Спросить анонимно через Эльфа</span>
+        <span>Спросить анонимно через Эльфа</span>
       </summary>
       <form onSubmit={submit} style={{ marginTop: 8 }}>
         <p className="muted">Бот спросит получателя без вашего имени, а ответ придёт в ваш анонимный чат.</p>
         <label className="field">
           <span>Вопрос</span>
-          <input value={question} maxLength={300} onChange={(event) => setQuestion(event.target.value)} placeholder="Например: какой размер или любимый вкус?" />
+          <input value={question} maxLength={300} onChange={(event) => setQuestion(event.target.value)} placeholder="Например: какой размер или цвет?" />
         </label>
         <button className="btn btn-pine" style={{ marginTop: 8 }} type="submit" disabled={question.trim().length < 2}>
           Отправить вопрос
         </button>
-        {sent ? <p className="ok">Эльф уже отправил вопрос получателю!</p> : null}
+        {sent ? <p className="ok">Вопрос отправлен получателю.</p> : null}
         {error ? <p className="banner">{error}</p> : null}
       </form>
     </details>
@@ -138,8 +134,8 @@ export function ElfInbox({ assignmentId }: { assignmentId: string }) {
   if (!rows.length) return null;
 
   return (
-    <div className="details-box" style={{ background: "#fff4d9", borderColor: "rgba(217, 164, 65, 0.5)" }}>
-      <strong>🧝 Вопрос от вашего Санты</strong>
+    <div className="details-box">
+      <strong>Вопрос от вашего Санты</strong>
       {rows.map((row) => (
         <form
           key={row.id}
@@ -190,11 +186,11 @@ export function ThanksNote({ assignmentId }: { assignmentId: string }) {
             setSaved(false);
             setText(event.target.value);
           }}
-          placeholder="Спасибо огромное за подарок! Очень угадал с…"
+          placeholder="Спасибо за подарок…"
         />
       </label>
       <button className="btn btn-ghost" style={{ marginTop: 8 }} type="submit">Сохранить записку</button>
-      {saved ? <p className="ok">Записка сохранена — её увидят после раскрытия!</p> : null}
+      {saved ? <p className="ok">Записка сохранена.</p> : null}
     </form>
   );
 }

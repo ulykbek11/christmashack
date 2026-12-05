@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
-import { Avatar, Holly, Top, useToast } from "../components/ui";
+import { Avatar, Top, useToast } from "../components/ui";
 
 export function ProfilePage() {
   const { session, profile, refreshProfile, signOut } = useAuth();
@@ -47,11 +47,9 @@ export function ProfilePage() {
     <main className="screen">
       <Top title="Профиль" back />
 
-      <div className="card card-snow" style={{ marginTop: 8 }}>
-        <Holly className="holly-tl" />
-        <Holly className="holly-br" />
+      <div className="card" style={{ marginTop: 8 }}>
         <div className="row" style={{ gap: 14 }}>
-          <Avatar name={profile?.display_name || "У"} url={profile?.avatar_url} size={60} />
+          <Avatar name={profile?.display_name || "У"} url={profile?.avatar_url} size={56} />
           <div>
             <h1 className="display" style={{ fontSize: 26, margin: 0 }}>{profile?.display_name || "Участник"}</h1>
             <p className="muted" style={{ margin: "2px 0 0" }}>
@@ -83,7 +81,7 @@ export function ProfilePage() {
         </button>
       </div>
 
-      <div className="card" style={{ marginTop: 14 }}>
+      <div className="card" style={{ marginTop: 12 }}>
         <strong style={{ color: "var(--danger)" }}>Удалить аккаунт</strong>
         <p className="muted">Имя, контакты и вишлисты будут полностью стёрты.</p>
         <label className="field">

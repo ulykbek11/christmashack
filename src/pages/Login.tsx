@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { GiftDivider, Holly, IconGift, IconPerson, SantaPeek, Splash } from "../components/ui";
+import { Gift3D, GiftDivider, IconMail, IconPerson, IconPhone, SantaPeek, Splash } from "../components/ui";
 
 export function LoginPage() {
   const { session, booting, authError } = useAuth();
@@ -67,12 +67,10 @@ export function LoginPage() {
     <main className="screen centered">
       <div className="santa-stage">
         <SantaPeek />
-        <div className="card card-snow">
-          <Holly className="holly-tl" />
-          <Holly className="holly-br" />
+        <div className="card">
           <GiftDivider />
 
-          <h1 className="display" style={{ fontSize: 38, margin: "4px 0 8px", textAlign: "center" }}>
+          <h1 className="display" style={{ fontSize: 36, margin: "4px 0 8px", textAlign: "center" }}>
             Тайный Санта
           </h1>
           <p className="muted" style={{ textAlign: "center", margin: 0 }}>
@@ -88,7 +86,7 @@ export function LoginPage() {
           {authError && !inTelegram ? <div className="banner">{authError}</div> : null}
 
           <div className="subpanel">
-            <div className="row" style={{ gap: 8, fontWeight: 700, fontSize: 14 }}>
+            <div className="row" style={{ gap: 8, fontWeight: 600, fontSize: 14 }}>
               <IconPerson />
               <span>Вход через браузер</span>
             </div>
@@ -99,21 +97,23 @@ export function LoginPage() {
                 className={mode === "email" ? "seg-btn on" : "seg-btn"}
                 onClick={() => { setMode("email"); setSent(false); }}
               >
-                ✉ Почта
+                <IconMail />
+                Почта
               </button>
               <button
                 type="button"
                 className={mode === "phone" ? "seg-btn on" : "seg-btn"}
                 onClick={() => { setMode("phone"); setSent(false); }}
               >
-                📱 Телефон (SMS)
+                <IconPhone />
+                Телефон (SMS)
               </button>
             </div>
 
             {mode === "email" ? (
               <form onSubmit={sendEmail}>
                 <label className="field">
-                  <span>✉ Эл. почта</span>
+                  <span><IconMail /> Эл. почта</span>
                   <input
                     type="email"
                     required
@@ -123,16 +123,16 @@ export function LoginPage() {
                     placeholder="you@mail.com"
                   />
                 </label>
-                <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
-                  <IconGift size={19} />
+                <button className="btn btn-gold" style={{ marginTop: 16 }} disabled={busy} type="submit">
+                  <Gift3D size={20} />
                   {busy ? "Отправляем…" : "Получить ссылку для входа →"}
                 </button>
-                {sent ? <p className="ok">Письмо отправлено! Откройте ссылку из письма.</p> : null}
+                {sent ? <p className="ok">Письмо отправлено. Откройте ссылку из письма.</p> : null}
               </form>
             ) : (
               <form onSubmit={sent ? confirmPhone : sendPhone}>
                 <label className="field">
-                  <span>📱 Телефон</span>
+                  <span><IconPhone /> Телефон</span>
                   <input required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+77001234567" />
                 </label>
                 {sent ? (
@@ -141,8 +141,8 @@ export function LoginPage() {
                     <input required value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" />
                   </label>
                 ) : null}
-                <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
-                  <IconGift size={19} />
+                <button className="btn btn-gold" style={{ marginTop: 16 }} disabled={busy} type="submit">
+                  <Gift3D size={20} />
                   {sent ? "Войти →" : "Прислать код →"}
                 </button>
               </form>

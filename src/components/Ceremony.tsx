@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Avatar } from "./ui";
+import { Avatar, Gift3D } from "./ui";
 import { haptic } from "../lib/haptics";
 
 export function Ceremony({
@@ -44,12 +44,12 @@ export function Ceremony({
           >
             <motion.div
               className="seal"
-              animate={{ rotate: [0, -8, 8, -4, 0] }}
+              animate={{ rotate: [0, -6, 6, -3, 0] }}
               transition={{ duration: 1.3 }}
             >
-              ❄
+              <Gift3D size={64} />
             </motion.div>
-            <p className="muted-light" style={{ marginTop: 18, fontSize: 15 }}>Тянем жребий…</p>
+            <p className="muted-light" style={{ marginTop: 18, fontSize: 15 }}>Жеребьёвка…</p>
           </motion.div>
         ) : (
           <motion.div
@@ -59,19 +59,19 @@ export function Ceremony({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             transition={{ duration: 0.4 }}
           >
-            <p className="eyebrow" style={{ color: "#9e6d1c", margin: 0 }}>Вы дарите подарок</p>
+            <p className="eyebrow" style={{ color: "#8f7041", margin: 0 }}>Вы дарите подарок</p>
             <div className="row" style={{ justifyContent: "center", marginTop: 18 }}>
-              <Avatar name={name} url={avatar} size={76} />
+              <Avatar name={name} url={avatar} size={74} />
             </div>
-            <h2 className="display" style={{ fontSize: 38, margin: "14px 0 6px" }}>{name}</h2>
-            <p style={{ margin: 0 }}>Эту пару видите только вы. Вишлист уже открыт!</p>
+            <h2 className="display" style={{ fontSize: 36, margin: "14px 0 6px" }}>{name}</h2>
+            <p style={{ margin: 0 }}>Эту пару видите только вы.</p>
             <button type="button" className="btn btn-gold" style={{ marginTop: 22 }} onClick={onDone}>
               Открыть вишлист
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-      <button type="button" className="linkish" style={{ position: "absolute", bottom: 28, color: "#f5dfab" }} onClick={onDone}>
+      <button type="button" className="linkish" style={{ position: "absolute", bottom: 28 }} onClick={onDone}>
         Пропустить
       </button>
     </div>
