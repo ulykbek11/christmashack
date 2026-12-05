@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { formatDay, formatKzt, PENDING_JOIN, statusLabel } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { EnvelopeArt, IconGift, IconSparkles, Sprig, Top } from "../components/ui";
+import { EnvelopeArt, GiftDivider, Holly, IconGift, IconSparkles, SantaPeek, Top } from "../components/ui";
 
 type GroupCard = {
   id: string;
@@ -83,36 +83,39 @@ export function HomePage() {
     <main className="screen">
       <Top title="Тайный Санта" />
 
-      <section className="hero-panel">
-        <div className="between" style={{ alignItems: "flex-start" }}>
-          <div>
-            <span className="eyebrow">Новогодний обмен</span>
-            <h1 className="display" style={{ fontSize: 32, margin: "6px 0 6px" }}>
-              {firstName ? `Привет, ${firstName}!` : "Кому дарим в этом году?"}
-            </h1>
-            <p className="muted-light" style={{ margin: 0 }}>
-              Создайте группу, соберите вишлисты и проведите честную жеребьёвку. Чужие пары не увидит никто.
-            </p>
+      <div className="santa-stage" style={{ marginTop: 64 }}>
+        <SantaPeek />
+        <section className="card card-snow">
+          <Holly className="holly-tl" />
+          <Holly className="holly-br" />
+          <GiftDivider />
+
+          <h1 className="display" style={{ fontSize: 32, margin: "4px 0 6px", textAlign: "center" }}>
+            {firstName ? `Привет, ${firstName}!` : "Кому дарим подарки?"}
+          </h1>
+          <p className="muted" style={{ textAlign: "center", margin: 0 }}>
+            Создайте группу, соберите вишлисты и запустите честную жеребьёвку. Чужие пары не увидит никто.
+          </p>
+
+          <div style={{ marginTop: 16, display: "grid", gap: 8 }}>
+            <Link to="/new" className="btn btn-gold">
+              <IconGift size={19} />
+              Создать новую группу →
+            </Link>
+
+            <button type="button" className="btn btn-pine" disabled={busy} onClick={demo}>
+              <IconSparkles />
+              {busy ? "Открываем демо…" : "Демо-группа (6 чел.)"}
+            </button>
           </div>
-          <Sprig size={52} />
-        </div>
-
-        <Link to="/new" className="btn btn-gold" style={{ marginTop: 16 }}>
-          <IconGift />
-          Создать новую группу
-        </Link>
-
-        <button type="button" className="btn btn-ghost" style={{ marginTop: 8 }} disabled={busy} onClick={demo}>
-          <IconSparkles />
-          {busy ? "Создаём пример…" : "Открыть демо-группу (6 чел.)"}
-        </button>
-      </section>
+        </section>
+      </div>
 
       {error ? <div className="banner">{error}</div> : null}
 
       <section className="card" style={{ marginTop: 14 }}>
-        <strong style={{ fontSize: 15 }}>Уже есть код приглашения?</strong>
-        <p className="muted">Введите 8-значный код от организатора, чтобы сразу попасть в группу.</p>
+        <strong style={{ fontSize: 15.5 }}>Есть код приглашения?</strong>
+        <p className="muted">Введите код от организатора, чтобы сразу вступить в обмен.</p>
         <div className="row" style={{ marginTop: 10 }}>
           <div className="field" style={{ flex: 1, marginTop: 0 }}>
             <input
@@ -155,9 +158,9 @@ export function HomePage() {
           {groups.length === 0 ? (
             <div className="card-soft" style={{ textAlign: "center", padding: "26px 18px" }}>
               <EnvelopeArt />
-              <p style={{ margin: "10px 0 4px", fontWeight: 600 }}>Пока нет ни одной группы</p>
+              <p style={{ margin: "10px 0 4px", fontWeight: 700 }}>Пока нет ни одной группы</p>
               <p className="muted-light" style={{ margin: 0 }}>
-                Нажмите «Создать новую группу» или откройте демо-группу сверху, чтобы сразу всё посмотреть.
+                Нажмите «Создать новую группу» или откройте демо-группу выше.
               </p>
             </div>
           ) : null}

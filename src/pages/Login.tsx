@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { Splash, Sprig } from "../components/ui";
+import { GiftDivider, Holly, IconGift, IconPerson, SantaPeek, Splash } from "../components/ui";
 
 export function LoginPage() {
   const { session, booting, authError } = useAuth();
@@ -64,67 +64,92 @@ export function LoginPage() {
   }
 
   return (
-    <main className="screen">
-      <div className="hero-panel" style={{ marginTop: 12 }}>
-        <Sprig size={56} />
-        <p className="eyebrow" style={{ marginTop: 12 }}>Новогодний обмен</p>
-        <h1 className="display" style={{ fontSize: 44, margin: "6px 0 8px" }}>
-          Тайный Санта
-        </h1>
-        <p className="muted-light" style={{ margin: 0 }}>
-          Каждый дарит одному. Свою пару видите только вы — даже организатор не знает чужих пар.
-        </p>
-      </div>
+    <main className="screen centered">
+      <div className="santa-stage">
+        <SantaPeek />
+        <div className="card card-snow">
+          <Holly className="holly-tl" />
+          <Holly className="holly-br" />
+          <GiftDivider />
 
-      <div className="card" style={{ marginTop: 16 }}>
-        {inTelegram ? (
-          <div style={{ marginBottom: 10 }}>
-            <strong>Вход через Telegram</strong>
-            <p className="muted">{authError || "Проверяем аккаунт…"}</p>
+          <h1 className="display" style={{ fontSize: 38, margin: "4px 0 8px", textAlign: "center" }}>
+            Тайный Санта
+          </h1>
+          <p className="muted" style={{ textAlign: "center", margin: 0 }}>
+            Каждый дарит одному. Свою пару видите только вы — даже организатор не знает чужих пар.
+          </p>
+
+          {inTelegram ? (
+            <div className="ok" style={{ textAlign: "center", marginTop: 14 }}>
+              {authError || "Входим через Telegram…"}
+            </div>
+          ) : null}
+
+          {authError && !inTelegram ? <div className="banner">{authError}</div> : null}
+
+          <div className="subpanel">
+            <div className="row" style={{ gap: 8, fontWeight: 700, fontSize: 14 }}>
+              <IconPerson />
+              <span>Вход через браузер</span>
+            </div>
+
+            <div className="seg">
+              <button
+                type="button"
+                className={mode === "email" ? "seg-btn on" : "seg-btn"}
+                onClick={() => { setMode("email"); setSent(false); }}
+              >
+                ✉ Почта
+              </button>
+              <button
+                type="button"
+                className={mode === "phone" ? "seg-btn on" : "seg-btn"}
+                onClick={() => { setMode("phone"); setSent(false); }}
+              >
+                📱 Телефон (SMS)
+              </button>
+            </div>
+
+            {mode === "email" ? (
+              <form onSubmit={sendEmail}>
+                <label className="field">
+                  <span>✉ Эл. почта</span>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@mail.com"
+                  />
+                </label>
+                <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
+                  <IconGift size={19} />
+                  {busy ? "Отправляем…" : "Получить ссылку для входа →"}
+                </button>
+                {sent ? <p className="ok">Письмо отправлено! Откройте ссылку из письма.</p> : null}
+              </form>
+            ) : (
+              <form onSubmit={sent ? confirmPhone : sendPhone}>
+                <label className="field">
+                  <span>📱 Телефон</span>
+                  <input required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+77001234567" />
+                </label>
+                {sent ? (
+                  <label className="field">
+                    <span>Код из SMS</span>
+                    <input required value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" />
+                  </label>
+                ) : null}
+                <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
+                  <IconGift size={19} />
+                  {sent ? "Войти →" : "Прислать код →"}
+                </button>
+              </form>
+            )}
+            {error ? <p className="banner">{error}</p> : null}
           </div>
-        ) : null}
-
-        {authError ? <div className="banner">{authError}</div> : null}
-
-        <strong style={{ fontSize: 15 }}>Вход через браузер</strong>
-        <div className="seg">
-          <button type="button" className={mode === "email" ? "seg-btn on" : "seg-btn"} onClick={() => { setMode("email"); setSent(false); }}>
-            Почта
-          </button>
-          <button type="button" className={mode === "phone" ? "seg-btn on" : "seg-btn"} onClick={() => { setMode("phone"); setSent(false); }}>
-            Телефон (SMS)
-          </button>
         </div>
-
-        {mode === "email" ? (
-          <form onSubmit={sendEmail}>
-            <label className="field">
-              <span>Эл. почта</span>
-              <input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@mail.com" />
-            </label>
-            <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
-              {busy ? "Отправляем…" : "Получить ссылку для входа"}
-            </button>
-            {sent ? <p className="ok">Письмо отправлено! Откройте ссылку из письма.</p> : null}
-          </form>
-        ) : (
-          <form onSubmit={sent ? confirmPhone : sendPhone}>
-            <label className="field">
-              <span>Телефон</span>
-              <input required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+77001234567" />
-            </label>
-            {sent ? (
-              <label className="field">
-                <span>Код из SMS</span>
-                <input required value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" />
-              </label>
-            ) : null}
-            <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
-              {sent ? "Войти" : "Прислать код"}
-            </button>
-          </form>
-        )}
-        {error ? <p className="banner">{error}</p> : null}
       </div>
     </main>
   );

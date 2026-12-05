@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { Splash, Sprig } from "../components/ui";
+import { GiftDivider, Holly, SantaPeek, Splash } from "../components/ui";
 import { LoginPage } from "./Login";
 
 export function JoinPage() {
@@ -36,20 +36,23 @@ export function JoinPage() {
   if (booting) return <Splash />;
   if (!session) return <LoginPage />;
   return (
-    <main className="screen">
-      <div className="center-screen">
-        <div className="hero-panel" style={{ width: "100%" }}>
-          <Sprig size={56} />
-          <h1 className="display" style={{ fontSize: 32, margin: "12px 0 6px" }}>Вступаем в группу…</h1>
+    <main className="screen centered">
+      <div className="santa-stage">
+        <SantaPeek />
+        <div className="card card-snow" style={{ textAlign: "center" }}>
+          <Holly className="holly-tl" />
+          <Holly className="holly-br" />
+          <GiftDivider />
+          <h1 className="display" style={{ fontSize: 32, margin: "6px 0" }}>Вступаем в группу…</h1>
           {error ? (
             <>
               <div className="banner">{error}</div>
-              <button type="button" className="btn btn-gold" style={{ marginTop: 12 }} onClick={() => navigate("/")}>
+              <button type="button" className="btn btn-gold" style={{ marginTop: 14 }} onClick={() => navigate("/")}>
                 На главную
               </button>
             </>
           ) : (
-            <p className="muted-light">Код приглашения: {normalized}</p>
+            <p className="muted">Код приглашения: <strong>{normalized}</strong></p>
           )}
         </div>
       </div>

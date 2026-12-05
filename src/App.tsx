@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-route
 import { AuthProvider, useAuth } from "./lib/auth";
 import { PENDING_JOIN, readStartParam } from "./lib/format";
 import { supabase, supabaseConfigured } from "./lib/supabase";
-import { Garland, SetupScreen, Snow, Splash, ToastProvider } from "./components/ui";
+import { SetupScreen, Snow, Splash, ToastProvider } from "./components/ui";
 import { ChatPage } from "./pages/Chat";
 import { GroupPage } from "./pages/Group";
 import { HomePage } from "./pages/Home";
@@ -48,7 +48,6 @@ function Shell() {
     <>
       <Snow />
       <div className="app-frame">
-        <Garland />
         <InviteCatcher />
         <Routes>
           <Route path="/login" element={<LoginPage />} />

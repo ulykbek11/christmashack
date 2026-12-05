@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Ceremony } from "../components/Ceremony";
 import { ElfAsk, ElfInbox, GiftHints, ThanksNote, useLinkPreview } from "../components/Extras";
-import { Avatar, IconChat, IconCopy, IconGift, IconShare, IconSparkles, Top, useToast } from "../components/ui";
+import { Avatar, GiftDivider, Holly, IconChat, IconCopy, IconGift, IconShare, IconSparkles, Top, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDay, formatKzt, inviteLinks, statusLabel } from "../lib/format";
@@ -568,10 +568,13 @@ export function GroupPage() {
 
   const giftTab = recipient ? (
     <div className="stack">
-      <section className="card-gold">
-        <div className="eyebrow">Ваш получатель</div>
-        <div className="row" style={{ marginTop: 10, gap: 14 }}>
-          <Avatar name={recipient.recipient.display_name} url={recipient.recipient.avatar_url} size={60} />
+      <section className="card-gold card-snow">
+        <Holly className="holly-tl" />
+        <Holly className="holly-br" />
+        <GiftDivider />
+        <div className="eyebrow" style={{ textAlign: "center" }}>Ваш получатель</div>
+        <div className="row" style={{ marginTop: 10, gap: 14, justifyContent: "center" }}>
+          <Avatar name={recipient.recipient.display_name} url={recipient.recipient.avatar_url} size={62} />
           <div>
             <h2 className="display" style={{ fontSize: 30, margin: 0 }}>{recipient.recipient.display_name}</h2>
             <div className="muted" style={{ marginTop: 2 }}>Бюджет до {formatKzt(group.budget_kzt)}</div>
@@ -742,13 +745,14 @@ export function GroupPage() {
     <main className={organizer && group.status === "gathering" ? "screen with-bar" : "screen"}>
       <Top title={group.name} back />
 
-      <div className="hero-panel" style={{ padding: "16px 18px" }}>
+      <div className="card card-snow" style={{ padding: "16px 18px" }}>
+        <Holly className="holly-tl" />
         <div className="between">
           <span className={statusClass(group.status)}>{statusLabel(group.status)}</span>
-          <span style={{ fontWeight: 700, color: "var(--gold-soft)" }}>{formatKzt(group.budget_kzt)}</span>
+          <span style={{ fontWeight: 700, color: "var(--cran)" }}>{formatKzt(group.budget_kzt)}</span>
         </div>
         <h1 className="display" style={{ fontSize: 28, margin: "10px 0 4px" }}>{group.name}</h1>
-        <p className="muted-light" style={{ margin: 0 }}>
+        <p className="muted" style={{ margin: 0 }}>
           Жеребьёвка {group.draw_at ? formatDay(group.draw_at) : "вручную"} · вручение {formatDay(group.gift_date)}
         </p>
       </div>
