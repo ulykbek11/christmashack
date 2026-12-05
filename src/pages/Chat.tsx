@@ -88,6 +88,9 @@ export function ChatPage() {
       <div>
         {messages.map((message) => {
           const mine = context?.role === "giver" ? message.from_giver : !message.from_giver;
+          if (message.kind === "elf") {
+            return <p key={message.id} className="muted">🧝 {message.body}</p>;
+          }
           return (
             <div key={message.id} className={mine ? "bubble-wrap mine" : "bubble-wrap"}>
               <div className="bubble">

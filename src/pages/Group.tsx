@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Ceremony } from "../components/Ceremony";
+import { ElfAsk, ElfInbox, GiftHints, ThanksNote, useLinkPreview } from "../components/Extras";
 import { Avatar, Top, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -86,6 +87,10 @@ export function GroupPage() {
   const [url, setUrl] = useState("");
   const [anti, setAnti] = useState(false);
   const [ceremony, setCeremony] = useState<RecipientCard["recipient"] | null>(null);
+  const preview = useLinkPreview(url, url.trim().length > 12);
+  useEffect(() => {
+    if (preview?.title) setTitle((current) => (current.trim() ? current : preview.title || current));
+  }, [preview]);
 
   async function load(): Promise<GroupRow | null> {
     if (!supabase) return null;
@@ -188,9 +193,11 @@ export function GroupPage() {
     const { error: insertError } = await supabase.from("wishlist_items").insert({
       group_id: group?.id,
       user_id: me,
-      title: title.trim(),
+      title: (preview?.title && !title.trim() ? preview.title : title).trim(),
       comment: comment.trim() || null,
       url: url.trim() || null,
+      image_url: preview?.image || null,
+      price_kzt: preview?.priceKzt ?? null,
       is_anti: anti,
     });
     if (insertError) setError(insertError.message);
@@ -376,8 +383,14 @@ export function GroupPage() {
         </label>
         <label className="field">
           <span>Ссылка</span>
-          <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" inputMode="url" />
+          <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="Kaspi, Ozon или Wildberries" inputMode="url" />
         </label>
+        {preview ? (
+          <div className="row" style={{ marginTop: 8 }}>
+            {preview.image ? <img src={preview.image} alt="" width={48} height={48} style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 8 }} /> : null}
+            <span className="muted">{preview.note}{preview.priceKzt ? ` · ${formatKzt(preview.priceKzt)}` : ""}</span>
+          </div>
+        ) : null}
         <label className="row" style={{ marginTop: 10 }}>
           <input type="checkbox" checked={anti} onChange={(event) => setAnti(event.target.checked)} />
           <span>Это то, что дарить нельзя</span>
@@ -430,6 +443,8 @@ export function GroupPage() {
       <Link className="btn btn-ghost" style={{ display: "grid", placeItems: "center", marginTop: 8, textDecoration: "none" }} to={`/g/${id}/chat/${recipient.assignment_id}`}>
         Написать анонимно
       </Link>
+      <GiftHints groupId={id} budget={group.budget_kzt} />
+      <ElfAsk assignmentId={recipient.assignment_id} />
     </section>
   ) : null;
 
@@ -445,6 +460,8 @@ export function GroupPage() {
       <Link className="btn btn-gold" style={{ display: "grid", placeItems: "center", marginTop: 8, textDecoration: "none" }} to={`/g/${id}/chat/${santa.assignment_id}`}>
         Чат с Сантой
       </Link>
+      <ElfInbox assignmentId={santa.assignment_id} />
+      <ThanksNote assignmentId={santa.assignment_id} />
     </section>
   ) : null;
 
@@ -522,6 +539,27 @@ export function GroupPage() {
       ) : null}
       {revealed ? (
         <section className="card" style={{ marginTop: 12 }}>
+          <Link className="btn btn-gold" style={{ display: "grid", placeItems: "center", textDecoration: "none" }} to={`/g/${id}/story`}>
+            История вечера
+          </Link>
+          {group.is_demo ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ marginTop: 8 }}
+              onClick={async () => {
+                try {
+                  await api(`/api/demo/playout`, { groupId: id });
+                  toast("Демо-благодарности записаны");
+                  await load();
+                } catch (playError) {
+                  setError(playError instanceof Error ? playError.message : "Не вышло");
+                }
+              }}
+            >
+              Дописать благодарности демо
+            </button>
+          ) : null}
           {revealed.map((pair) => (
             <p key={`${pair.giver}-${pair.recipient}`}>{pair.giver} → {pair.recipient}</p>
           ))}

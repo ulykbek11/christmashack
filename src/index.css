@@ -379,5 +379,39 @@ img { max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flake, .bulb { animation: none; }
+  .flake, .bulb, .confetti i { animation: none; }
+}
+
+.story {
+  position: relative;
+  min-height: 70dvh;
+}
+
+.story-bars { display: flex; gap: 4px; margin-bottom: 12px; }
+.story-bars span { flex: 1; height: 3px; border-radius: 99px; background: rgba(255,255,255,0.15); }
+.story-bars span.on { background: var(--gold); }
+
+.story-card {
+  min-height: 420px;
+  border-radius: 28px;
+  padding: 28px 20px;
+  background:
+    radial-gradient(400px 180px at 20% 0%, rgba(165, 40, 61, 0.45), transparent 60%),
+    linear-gradient(180deg, #14233a, #07111f);
+  border: 1px solid rgba(240, 212, 138, 0.25);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.story-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.story-close { display: block; margin: 12px auto; }
+
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i {
+  position: absolute;
+  top: -8px;
+  width: 8px;
+  height: 12px;
+  animation: fall 2.4s linear infinite;
 }

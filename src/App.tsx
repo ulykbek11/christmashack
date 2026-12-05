@@ -11,6 +11,7 @@ import { JoinPage } from "./pages/Join";
 import { LoginPage } from "./pages/Login";
 import { NewGroupPage } from "./pages/NewGroup";
 import { ProfilePage } from "./pages/Profile";
+import { PublicStoryPage, StoryPage } from "./pages/Story";
 
 function Private({ children }: { children: JSX.Element }) {
   const { session, booting } = useAuth();
@@ -56,6 +57,8 @@ function Shell() {
           <Route path="/new" element={<Private><NewGroupPage /></Private>} />
           <Route path="/g/:id" element={<Private><GroupPage /></Private>} />
           <Route path="/g/:id/chat/:assignmentId" element={<Private><ChatPage /></Private>} />
+          <Route path="/g/:id/story" element={<Private><StoryPage /></Private>} />
+          <Route path="/s/:token" element={<PublicStoryPage />} />
           <Route path="/me" element={<Private><ProfilePage /></Private>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
