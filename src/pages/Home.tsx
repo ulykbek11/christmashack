@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { formatDay, formatKzt, PENDING_JOIN, statusLabel } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { Top } from "../components/ui";
+import { EnvelopeArt, Top } from "../components/ui";
 
 type GroupCard = {
   id: string;
@@ -66,7 +66,7 @@ export function HomePage() {
       const result = await api<{ groupId: string }>("/api/demo/seed", {});
       navigate(`/g/${result.groupId}`);
     } catch (demoError) {
-      setError(demoError instanceof Error ? demoError.message : "Демо не собралось");
+      setError(demoError instanceof Error ? demoError.message : "Не получилось открыть пример");
       setBusy(false);
     }
   }
@@ -95,10 +95,10 @@ export function HomePage() {
         </button>
       </div>
 
-      <button type="button" className="linkish" style={{ marginTop: 14 }} disabled={busy} onClick={demo}>
-        {busy ? "Собираем демо…" : "Быстрое демо для защиты"}
+      <button type="button" className="linkish" style={{ marginTop: 16 }} disabled={busy} onClick={demo}>
+        {busy ? "Открываем…" : "Пример группы"}
       </button>
-      <div className="stack" style={{ marginTop: 18 }}>
+      <div className="stack" style={{ marginTop: 20 }}>
         {groups.map((group) => (
           <Link key={group.id} to={`/g/${group.id}`} className="card" style={{ display: "block", textDecoration: "none" }}>
             <div className="between">
@@ -107,11 +107,15 @@ export function HomePage() {
             </div>
             <p className="muted" style={{ marginBottom: 0 }}>
               {formatKzt(group.budget_kzt)} · вручение {formatDay(group.gift_date)}
-              {group.is_demo ? " · демо" : ""}
             </p>
           </Link>
         ))}
-        {groups.length === 0 ? <p className="muted">Пока пусто. Создайте группу или откройте ссылку от организатора.</p> : null}
+        {groups.length === 0 ? (
+          <div className="empty">
+            <EnvelopeArt />
+            <p>Здесь будут ваши группы.</p>
+          </div>
+        ) : null}
       </div>
     </main>
   );

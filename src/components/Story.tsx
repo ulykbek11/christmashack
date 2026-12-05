@@ -14,56 +14,66 @@ export type StoryData = {
   }[];
 };
 
+type Slide = { key: string; night: boolean; node: JSX.Element };
+
 export function StoryPlayer({ story, onClose }: { story: StoryData; onClose?: () => void }) {
   const slides = useMemo(() => {
-    const cards: { key: string; node: JSX.Element }[] = [
+    const cards: Slide[] = [
       {
         key: "cover",
+        night: true,
         node: (
           <>
-            <p className="eyebrow">История вечера</p>
-            <h2 className="display" style={{ fontSize: 56, margin: "8px 0" }}>{story.group.name}</h2>
-            <p>Вручение {formatDay(story.group.gift_date)}</p>
+            <p className="eyebrow">Новый год</p>
+            <h2 className="display" style={{ fontSize: 52, margin: "12px 0" }}>{story.group.name}</h2>
+            <p>{formatDay(story.group.gift_date)}</p>
           </>
         ),
       },
       {
         key: "stats",
+        night: false,
         node: (
           <>
-            <p className="eyebrow">Год в цифрах</p>
-            <h2 className="display" style={{ fontSize: 64, margin: "8px 0" }}>{story.stats.members}</h2>
-            <p>человек в обмене</p>
-            <p>{story.stats.wishes} желаний · {story.stats.messages} сообщений</p>
-            <p>Купили {story.stats.bought}, получили {story.stats.received}</p>
-            <p>Бюджет {formatKzt(story.group.budget_kzt)}</p>
+            <p className="eyebrow">Вечер</p>
+            <h2 className="display" style={{ fontSize: 72, margin: "8px 0" }}>{story.stats.members}</h2>
+            <p>в этом обмене</p>
+            <hr className="rule" />
+            <p>{story.stats.wishes} желаний</p>
+            <p>{story.stats.messages} писем</p>
+            <p>Купили {story.stats.bought} · получили {story.stats.received}</p>
+            <p>{formatKzt(story.group.budget_kzt)}</p>
           </>
         ),
       },
     ];
-    for (const pair of story.pairs) {
+    story.pairs.forEach((pair, index) => {
       cards.push({
-        key: `${pair.giver}-${pair.recipient}`,
+        key: `${pair.giver}-${pair.recipient}-${index}`,
+        night: false,
         node: (
           <>
-            <p className="eyebrow">Кто кому</p>
-            <h2 className="display" style={{ fontSize: 40, margin: "8px 0" }}>{pair.giver}</h2>
-            <p>дарил</p>
-            <h2 className="display" style={{ fontSize: 40, margin: "8px 0" }}>{pair.recipient}</h2>
-            {pair.gift_image ? <img src={pair.gift_image} alt="" style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 16 }} /> : null}
+            <p className="eyebrow">{String(index + 1).padStart(2, "0")}</p>
+            <h2 className="display" style={{ fontSize: 36, margin: "10px 0 0" }}>{pair.giver}</h2>
+            <p className="muted">дарит</p>
+            <h2 className="display" style={{ fontSize: 36, margin: "4px 0 12px" }}>{pair.recipient}</h2>
+            {pair.gift_image ? (
+              <img src={pair.gift_image} alt="" style={{ width: "100%", height: 160, objectFit: "cover", borderRadius: 2 }} />
+            ) : null}
             {pair.gift_title ? <p>{pair.gift_title}</p> : null}
-            {pair.thanks ? <p className="ok">«{pair.thanks}»</p> : null}
+            {pair.thanks ? <p style={{ fontFamily: "Literata, serif", fontSize: 20 }}>«{pair.thanks}»</p> : null}
           </>
         ),
       });
-    }
+    });
     cards.push({
       key: "end",
+      night: true,
       node: (
         <>
           <Confetti />
-          <p className="eyebrow">До следующего года</p>
-          <h2 className="display" style={{ fontSize: 52 }}>Спасибо, что дарили тайно</h2>
+          <p className="eyebrow">Конец</p>
+          <h2 className="display" style={{ fontSize: 46 }}>До следующего декабря</h2>
         </>
       ),
     });
@@ -73,16 +83,20 @@ export function StoryPlayer({ story, onClose }: { story: StoryData; onClose?: ()
   const slide = slides[index];
 
   async function share() {
-    const text = `${story.group.name}: ${story.stats.members} человек, ${story.pairs.length} подарков.`;
+    const text = `${story.group.name}. ${story.stats.members} человек.`;
     if (navigator.share) {
       try {
         await navigator.share({ title: story.group.name, text, url: window.location.href });
         return;
       } catch {
-        // dismissed
+        // The sheet was dismissed.
       }
     }
     await navigator.clipboard.writeText(`${text} ${window.location.href}`);
+  }
+
+  function go(next: number) {
+    setIndex(Math.min(slides.length - 1, Math.max(0, next)));
   }
 
   return (
@@ -94,21 +108,22 @@ export function StoryPlayer({ story, onClose }: { story: StoryData; onClose?: ()
       </div>
       <motion.div
         key={slide?.key}
-        className="story-card"
+        className={slide?.night ? "story-card night" : "story-card"}
         drag="x"
         dragConstraints={{ left: 0, right: 0 }}
         onDragEnd={(_, info) => {
-          if (info.offset.x < -40) setIndex((value) => Math.min(slides.length - 1, value + 1));
-          if (info.offset.x > 40) setIndex((value) => Math.max(0, value - 1));
+          if (info.offset.x < -48) go(index + 1);
+          if (info.offset.x > 48) go(index - 1);
         }}
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
       >
         {slide?.node}
       </motion.div>
       <div className="story-actions">
-        <button type="button" className="btn btn-ghost" onClick={() => setIndex((value) => Math.max(0, value - 1))}>Назад</button>
-        <button type="button" className="btn btn-gold" onClick={() => (index === slides.length - 1 ? share() : setIndex((value) => value + 1))}>
+        <button type="button" className="btn btn-ghost" onClick={() => go(index - 1)}>Назад</button>
+        <button type="button" className="btn btn-gold" onClick={() => (index === slides.length - 1 ? share() : go(index + 1))}>
           {index === slides.length - 1 ? "Поделиться" : "Дальше"}
         </button>
       </div>
@@ -120,10 +135,11 @@ export function StoryPlayer({ story, onClose }: { story: StoryData; onClose?: ()
 }
 
 function Confetti() {
+  const bits = ["#f4efe6", "#e07a86", "#d4b483", "#f4efe6"];
   return (
     <div className="confetti" aria-hidden="true">
-      {Array.from({ length: 24 }, (_, index) => (
-        <i key={index} style={{ left: `${(index * 17) % 100}%`, animationDelay: `${(index % 8) * 0.12}s`, background: index % 2 ? "#f0d48a" : "#e45b6a" }} />
+      {bits.map((color, index) => (
+        <i key={color + index} style={{ left: `${18 + index * 18}%`, background: color, animationDelay: `${index * 0.2}s` }} />
       ))}
     </div>
   );

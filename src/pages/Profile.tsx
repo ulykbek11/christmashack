@@ -43,7 +43,7 @@ export function ProfilePage() {
     <main className="screen">
       <Top title="Профиль" back />
       <h1 className="display" style={{ fontSize: 42 }}>{profile?.display_name || "Участник"}</h1>
-      <p className="muted">{telegram ? "Вход через Telegram" : email || "Почта не указана"}</p>
+      <p className="muted">{telegram ? "Telegram" : email}</p>
       <form onSubmit={save} className="card">
         <label className="field" style={{ marginTop: 0 }}>
           <span>Имя</span>
@@ -64,7 +64,7 @@ export function ProfilePage() {
       </button>
       <div className="card" style={{ marginTop: 18 }}>
         <strong>Удалить аккаунт</strong>
-        <p className="muted">Сотрём имя, почту, Telegram и вишлисты. Если жеребьёвка уже была, в группе останется «Удалённый участник», без контактов.</p>
+        <p className="muted">Имя и контакты будут стёрты.</p>
         <label className="field">
           <span>Введите УДАЛИТЬ</span>
           <input value={phrase} onChange={(event) => setPhrase(event.target.value)} />

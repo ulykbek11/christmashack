@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { supabase } from "../lib/supabase";
-import { Top } from "../components/ui";
+import { IconSend, Top } from "../components/ui";
 
 type ChatContext = {
   assignment_id: string;
@@ -82,14 +82,15 @@ export function ChatPage() {
     <main className="screen">
       <Top title={context?.title || "Чат"} back />
       <p className="muted">
-        {context?.subtitle} · <Link to={`/g/${id}`}>{context?.group_name || "группа"}</Link>
+        {context?.role === "recipient" ? "Имя скрыто · " : null}
+        <Link to={`/g/${id}`}>{context?.group_name || "Группа"}</Link>
       </p>
       {error ? <div className="banner">{error}</div> : null}
       <div>
         {messages.map((message) => {
           const mine = context?.role === "giver" ? message.from_giver : !message.from_giver;
           if (message.kind === "elf") {
-            return <p key={message.id} className="muted">🧝 {message.body}</p>;
+            return <p key={message.id} className="muted">{message.body}</p>;
           }
           return (
             <div key={message.id} className={mine ? "bubble-wrap mine" : "bubble-wrap"}>
@@ -100,13 +101,13 @@ export function ChatPage() {
             </div>
           );
         })}
-        {messages.length === 0 ? <p className="muted">Напишите первым. Получатель не узнает ваше имя.</p> : null}
+        {messages.length === 0 ? <p className="muted">Напишите первым.</p> : null}
         <div ref={bottom} />
       </div>
       <form className="chat-dock" onSubmit={send}>
         <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Сообщение" maxLength={1000} />
-        <button className="btn btn-gold" style={{ width: "auto", padding: "0 16px" }} type="submit">
-          →
+        <button className="btn btn-gold" type="submit" aria-label="Отправить">
+          <IconSend />
         </button>
       </form>
     </main>

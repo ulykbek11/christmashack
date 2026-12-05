@@ -7,6 +7,7 @@ declare global {
         ready: () => void;
         expand: () => void;
         initData: string;
+        colorScheme?: "light" | "dark";
         initDataUnsafe?: { start_param?: string; user?: { id?: number; first_name?: string } };
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;

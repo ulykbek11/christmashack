@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { Splash } from "../components/ui";
+import { Splash, Sprig } from "../components/ui";
 
 export function LoginPage() {
   const { session, booting, authError } = useAuth();
@@ -43,7 +43,7 @@ export function LoginPage() {
     setError(null);
     const { error: otpError } = await supabase.auth.signInWithOtp({ phone: phone.trim() });
     setBusy(false);
-    if (otpError) setError("SMS не подключён или номер неверный. Войдите почтой или через Telegram.");
+    if (otpError) setError("Не удалось отправить код.");
     else setSent(true);
   }
 
@@ -64,6 +64,7 @@ export function LoginPage() {
 
   return (
     <main className="screen">
+      <Sprig />
       <p className="eyebrow">Новогодний обмен</p>
       <h1 className="display" style={{ fontSize: 64, margin: "6px 0 8px" }}>
         Тайный
@@ -72,14 +73,9 @@ export function LoginPage() {
       </h1>
       <p className="muted">Каждый дарит одному. Свою пару видите только вы.</p>
 
-      <div className="card" style={{ marginTop: 18 }}>
-        {window.Telegram?.WebApp?.initData ? (
-          <p>{authError || "Входим через Telegram…"}</p>
-        ) : (
-          <p className="muted">В Telegram вход происходит сам. В браузере — почта или телефон.</p>
-        )}
+      <div className="card" style={{ marginTop: 22 }}>
+        {window.Telegram?.WebApp?.initData ? <p>{authError || "Входим…"}</p> : null}
         {authError && !window.Telegram?.WebApp?.initData ? <p className="banner">{authError}</p> : null}
-        {pending ? <p className="ok">После входа вы сразу попадёте в группу.</p> : null}
 
         <div className="chips">
           <button type="button" className={mode === "email" ? "chip on" : "chip"} onClick={() => { setMode("email"); setSent(false); }}>
@@ -99,7 +95,7 @@ export function LoginPage() {
             <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
               {busy ? "Отправляем…" : "Прислать ссылку"}
             </button>
-            {sent ? <p className="ok" style={{ marginTop: 12 }}>Письмо ушло. Откройте его на этом устройстве — группа подхватится сама.</p> : null}
+            {sent ? <p className="ok" style={{ marginTop: 12 }}>Письмо отправлено.</p> : null}
           </form>
         ) : (
           <form onSubmit={sent ? confirmPhone : sendPhone}>

@@ -51,7 +51,6 @@ type RecipientCard = {
 
 type SantaThread = { assignment_id: string; bought: boolean; received: boolean } | null;
 type Seal = { a: string; b: string; respected: boolean | null };
-type PairRow = { giver_id: string; recipient_id: string };
 
 async function copyText(value: string): Promise<boolean> {
   try {
@@ -75,7 +74,6 @@ export function GroupPage() {
   const [recipient, setRecipient] = useState<RecipientCard | null>(null);
   const [santa, setSanta] = useState<SantaThread>(null);
   const [seals, setSeals] = useState<Seal[]>([]);
-  const [rawPairs, setRawPairs] = useState<PairRow[] | null>(null);
   const [revealed, setRevealed] = useState<{ giver: string; recipient: string }[] | null>(null);
   const [progress, setProgress] = useState<{ members: number; with_wishlist: number; bought: number; received: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -120,12 +118,6 @@ export function GroupPage() {
     setSanta((thread.data as SantaThread) ?? null);
     setSeals((report.data ?? []) as Seal[]);
     setProgress(prog.data as typeof progress);
-    if (current.status === "drawn" || current.status === "revealed") {
-      const { data: pairs } = await supabase.from("assignments").select("giver_id, recipient_id").eq("group_id", id);
-      setRawPairs((pairs ?? []) as PairRow[]);
-    } else {
-      setRawPairs(null);
-    }
     if (current.status === "revealed") {
       const { data } = await supabase.rpc("reveal_pairs", { p_group_id: id });
       setRevealed((data ?? []) as { giver: string; recipient: string }[]);
@@ -307,9 +299,8 @@ export function GroupPage() {
     <section className="card">
       <div className="eyebrow">Приглашение</div>
       <div className="code">{group.invite_code}</div>
-      <p className="muted">Один тап по ссылке — и человек уже в группе, если он в Telegram или уже входил.</p>
-      <button type="button" className="btn btn-gold" onClick={() => share("telegram")}>Ссылка для Telegram</button>
-      <button type="button" className="btn btn-ghost" style={{ marginTop: 8 }} onClick={() => share("web")}>Ссылка для браузера</button>
+      <button type="button" className="btn btn-gold" onClick={() => share("telegram")}>Пригласить</button>
+      <button type="button" className="btn btn-ghost" style={{ marginTop: 8 }} onClick={() => share("web")}>Скопировать ссылку</button>
       <button type="button" className="linkish" style={{ marginTop: 8 }} onClick={() => copyText(primaryLink).then((ok) => toast(ok ? "Скопировано" : primaryLink))}>
         Скопировать основную
       </button>
@@ -334,7 +325,6 @@ export function GroupPage() {
             <span>
               {member.display_name}
               {member.is_organizer ? " · орг" : ""}
-              {member.is_demo ? " · демо" : ""}
               <span className="muted"> · {member.wishes > 0 ? "вишлист" : "пусто"}</span>
             </span>
           </button>
@@ -345,9 +335,8 @@ export function GroupPage() {
 
   const rules = (
     <section className="card">
-      <strong>Кто не дарит друг другу</strong>
-      <p className="muted">Муж и жена, пара, семья. Нажмите двух людей — они не выпадут друг другу ни в какую сторону.</p>
-      {picked ? <p>Выбран {nameById.get(picked)}. Теперь второй человек.</p> : organizer && group.status === "gathering" ? <p className="muted">Никто не выбран.</p> : null}
+      <strong>Не дарят друг другу</strong>
+      {picked ? <p className="muted">{nameById.get(picked)}</p> : null}
       {exclusions.length === 0 ? <p className="muted">Исключений нет.</p> : null}
       {exclusions.map((item) => (
         <div key={item.id} className="between" style={{ marginTop: 8 }}>
@@ -361,7 +350,7 @@ export function GroupPage() {
         <div style={{ marginTop: 10 }}>
           {seals.map((seal) => (
             <p key={`${seal.a}-${seal.b}`} className={seal.respected ? "check" : "banner"}>
-              {seal.respected ? "✓" : "!"} {seal.a} и {seal.b} {seal.respected ? "не выпали друг другу" : "нарушили исключение"}
+              {seal.a} и {seal.b}{seal.respected ? "" : " — пара не сошлась"}
             </p>
           ))}
         </div>
@@ -423,8 +412,8 @@ export function GroupPage() {
       {recipient.excluded_names && recipient.excluded_names.length > 0 ? (
         <p className={recipient.exclusion_respected ? "ok" : "banner"} style={{ marginTop: 12 }}>
           {recipient.exclusion_respected
-            ? `Исключение сработало: вы не дарите ${recipient.excluded_names.join(", ")}`
-            : "Исключение нарушено — напишите организатору"}
+            ? `Не ${recipient.excluded_names.join(", ")}.`
+            : "Эта пара не должна была выпасть."}
         </p>
       ) : null}
       <div style={{ marginTop: 8 }}>
@@ -452,7 +441,6 @@ export function GroupPage() {
     <section className="card">
       <div className="eyebrow">Ваш Санта</div>
       <h2 className="display" style={{ fontSize: 36, margin: "8px 0" }}>Имя скрыто</h2>
-      <p className="muted">Вы не видите, кто вам дарит. Организатор тоже. Можно написать и отметить, что подарок получен.</p>
       {santa.bought ? <p className="ok">Санта отметил, что подарок куплен.</p> : null}
       <button type="button" className="btn btn-ghost" onClick={() => toggleReceived(!santa.received)}>
         {santa.received ? "Получение отмечено" : "Я получил подарок"}
@@ -465,25 +453,10 @@ export function GroupPage() {
     </section>
   ) : null;
 
-  const proof = rawPairs ? (
-    <section className="card">
-      <div className="eyebrow">Что видит организатор</div>
-      <p>Это не отдельный режим. Тот же запрос, что может сделать любой участник: «покажи пары группы».</p>
-      <p className={rawPairs.length <= 1 && rawPairs.every((pair) => pair.giver_id === me) ? "ok" : "banner"}>
-        {rawPairs.length === 0
-          ? "Строк нет."
-          : rawPairs.every((pair) => pair.giver_id === me)
-            ? `Пришло строк: ${rawPairs.length}. Все они ваши. Чужих пар в ответе нет.`
-            : "В ответе есть чужая пара — это ошибка, так быть не должно."}
-      </p>
-      <pre className="mono">{JSON.stringify(rawPairs, null, 2)}</pre>
-    </section>
-  ) : null;
-
   const counts = progress && group.status !== "gathering" ? (
     <section className="card">
-      <strong>Прогресс без имён</strong>
-      <p className="muted">Купили {progress.bought} из {progress.members}. Получили {progress.received} из {progress.members}. Кто кому — не показано.</p>
+      <strong>Купили {progress.bought} из {progress.members}</strong>
+      <p className="muted">Получили {progress.received}. Чужие пары скрыты.</p>
     </section>
   ) : null;
 
@@ -491,15 +464,12 @@ export function GroupPage() {
     <main className={organizer && group.status === "gathering" ? "screen with-bar" : "screen"}>
       <Top title={group.name} back />
       <div className="between">
-        <span className="eyebrow">{statusLabel(group.status)}{group.is_demo ? " · демо" : ""}</span>
+        <span className="eyebrow">{statusLabel(group.status)}</span>
         <span className="muted">{formatKzt(group.budget_kzt)}</span>
       </div>
       <p className="muted" style={{ marginTop: 4 }}>
         Жеребьёвка {group.draw_at ? formatDay(group.draw_at) : "вручную"} · вручение {formatDay(group.gift_date)}
       </p>
-      {group.is_demo && group.status === "gathering" ? (
-        <p className="ok">Демо: пять вымышленных участников и пара Айгерим ↔ Данияр. Можно ещё пригласить живой аккаунт и сразу тянуть жребий.</p>
-      ) : null}
       {error ? <div className="banner">{error}</div> : null}
 
       {group.status === "gathering" ? (
@@ -522,7 +492,6 @@ export function GroupPage() {
         <div className="stack">
           {giftCard}
           {santaCard}
-          {proof}
           {rules}
           {counts}
           {wishlist}
@@ -532,9 +501,7 @@ export function GroupPage() {
 
       {group.status === "drawn" && organizer ? (
         <section className="card" style={{ marginTop: 12 }}>
-          <strong>Раскрытие в день вручения</strong>
-          <p className="muted">До этой даты пары остаются тайной. Демо-группу можно раскрыть сразу.</p>
-          <button type="button" className="btn btn-ghost" onClick={reveal}>Показать, кто кому дарил</button>
+          <button type="button" className="btn btn-ghost" onClick={reveal}>Кто кому дарил</button>
         </section>
       ) : null}
       {revealed ? (
@@ -550,14 +517,14 @@ export function GroupPage() {
               onClick={async () => {
                 try {
                   await api(`/api/demo/playout`, { groupId: id });
-                  toast("Демо-благодарности записаны");
+                  toast("Записки сохранены");
                   await load();
                 } catch (playError) {
                   setError(playError instanceof Error ? playError.message : "Не вышло");
                 }
               }}
             >
-              Дописать благодарности демо
+              Записки
             </button>
           ) : null}
           {revealed.map((pair) => (
@@ -576,12 +543,9 @@ export function GroupPage() {
       {organizer && group.status === "gathering" ? (
         <div className="sticky-bar">
           <button type="button" className="btn btn-gold" disabled={drawing || members.length < 2} onClick={draw}>
-            {drawing ? "Мешаем имена…" : members.length < 2 ? "Нужен ещё один человек" : "Запустить жеребьёвку"}
+            {drawing ? "Тянем жребий…" : members.length < 2 ? "Нужен ещё один" : "Жеребьёвка"}
           </button>
         </div>
-      ) : null}
-      {!organizer && group.status === "gathering" ? (
-        <p className="muted" style={{ marginTop: 16 }}>Жеребьёвку запустит организатор. Вам достаточно вишлиста.</p>
       ) : null}
 
       {ceremony ? (

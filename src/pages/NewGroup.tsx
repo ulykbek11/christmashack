@@ -36,7 +36,6 @@ export function NewGroupPage() {
   return (
     <main className="screen">
       <Top title="Новая группа" back />
-      <p className="eyebrow">Шаг один</p>
       <h1 className="display" style={{ fontSize: 44, marginTop: 4 }}>Как назовём?</h1>
       <form onSubmit={submit}>
         <label className="field">
