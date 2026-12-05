@@ -26,7 +26,7 @@ export function Ceremony({
       haptic("heavy");
       setOpen(true);
       haptic("success");
-    }, 1600);
+    }, 1500);
     return () => window.clearTimeout(timer);
   }, [reduce]);
 
@@ -36,35 +36,42 @@ export function Ceremony({
         {!open ? (
           <motion.div
             key="seal"
-            className="seal"
+            style={{ textAlign: "center" }}
             initial={{ scale: 0.86, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1, rotate: [0, -6, 4, 0] }}
+            animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 1.15, opacity: 0 }}
-            transition={{ duration: 1.1 }}
+            transition={{ duration: 0.8 }}
           >
-            С
+            <motion.div
+              className="seal"
+              animate={{ rotate: [0, -8, 8, -4, 0] }}
+              transition={{ duration: 1.3 }}
+            >
+              ❄
+            </motion.div>
+            <p className="muted-light" style={{ marginTop: 18, fontSize: 15 }}>Тянем жребий…</p>
           </motion.div>
         ) : (
           <motion.div
             key="card"
             className="envelope"
-            initial={reduce ? false : { y: 28, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ duration: 0.45 }}
+            initial={reduce ? false : { y: 28, opacity: 0, scale: 0.96 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            transition={{ duration: 0.4 }}
           >
-            <p className="eyebrow" style={{ color: "#8d6a34" }}>Ваш получатель</p>
+            <p className="eyebrow" style={{ color: "#9e6d1c", margin: 0 }}>Вы дарите подарок</p>
             <div className="row" style={{ justifyContent: "center", marginTop: 18 }}>
-              <Avatar name={name} url={avatar} size={72} />
+              <Avatar name={name} url={avatar} size={76} />
             </div>
-            <h2 className="display" style={{ fontSize: 44, margin: "14px 0 0" }}>{name}</h2>
-            <p>Эту пару видите только вы.</p>
-            <button type="button" className="btn btn-gold" style={{ marginTop: 20 }} onClick={onDone}>
+            <h2 className="display" style={{ fontSize: 38, margin: "14px 0 6px" }}>{name}</h2>
+            <p style={{ margin: 0 }}>Эту пару видите только вы. Вишлист уже открыт!</p>
+            <button type="button" className="btn btn-gold" style={{ marginTop: 22 }} onClick={onDone}>
               Открыть вишлист
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-      <button type="button" className="linkish" style={{ position: "absolute", bottom: 28, color: "#f4efe6" }} onClick={onDone}>
+      <button type="button" className="linkish" style={{ position: "absolute", bottom: 28, color: "#f5dfab" }} onClick={onDone}>
         Пропустить
       </button>
     </div>

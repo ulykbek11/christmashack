@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatKzt } from "../lib/format";
 import { supabase } from "../lib/supabase";
+import { IconSparkles } from "./ui";
 
 type Idea = { title: string; why: string; approxKzt: number };
 type Preview = { title: string | null; image: string | null; priceKzt: number | null; note: string };
@@ -52,20 +53,32 @@ export function GiftHints({ groupId, budget }: { groupId: string; budget: number
   }
 
   return (
-    <div style={{ marginTop: 12 }}>
-      <button type="button" className="btn btn-ghost" disabled={busy} onClick={load}>
-        {busy ? "Думаем…" : `3 идеи до ${formatKzt(budget)}`}
-      </button>
-      {source === "wishlist" ? <p className="muted">Из вишлиста</p> : null}
-      {error ? <p className="banner">{error}</p> : null}
-      {ideas?.map((idea) => (
-        <div key={idea.title} className="wish">
-          <strong>{idea.title}</strong>
-          <div className="muted">{idea.why}</div>
-          <div>{formatKzt(idea.approxKzt)}</div>
-        </div>
-      ))}
-    </div>
+    <details className="details-box">
+      <summary>
+        <span className="row" style={{ gap: 6 }}>
+          <IconSparkles size={16} />
+          Не знаете что подарить? 3 идеи до {formatKzt(budget)}
+        </span>
+      </summary>
+      <div style={{ marginTop: 10 }}>
+        <button type="button" className="btn btn-pine" disabled={busy} onClick={load}>
+          {busy ? "Подбираем идеи…" : ideas ? "Обновить идеи" : "Показать 3 идеи"}
+        </button>
+        {source === "wishlist" ? <p className="muted">Идеи собраны по вишлисту получателя.</p> : null}
+        {error ? <p className="banner">{error}</p> : null}
+        {ideas?.map((idea) => (
+          <div key={idea.title} className="wish-card">
+            <div style={{ flex: 1 }}>
+              <div className="between">
+                <strong>{idea.title}</strong>
+                <span className="wish-tag price">~{formatKzt(idea.approxKzt)}</span>
+              </div>
+              <div className="muted">{idea.why}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -77,6 +90,7 @@ export function ElfAsk({ assignmentId }: { assignmentId: string }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    setSent(false);
     try {
       await api("/api/elf/ask", { assignmentId, question });
       setQuestion("");
@@ -87,17 +101,23 @@ export function ElfAsk({ assignmentId }: { assignmentId: string }) {
   }
 
   return (
-    <form onSubmit={submit} style={{ marginTop: 12 }}>
-      <div className="eyebrow">Эльф-разведчик</div>
-      <p className="muted">Вопрос уйдёт без вашего имени.</p>
-      <label className="field">
-        <span>Вопрос</span>
-        <input value={question} maxLength={300} onChange={(event) => setQuestion(event.target.value)} placeholder="Какой размер обуви?" />
-      </label>
-      <button className="btn btn-ghost" style={{ marginTop: 8 }} type="submit">Спросить</button>
-      {sent ? <p className="ok">Вопрос отправлен.</p> : null}
-      {error ? <p className="banner">{error}</p> : null}
-    </form>
+    <details className="details-box">
+      <summary>
+        <span>🧝 Спросить анонимно через Эльфа</span>
+      </summary>
+      <form onSubmit={submit} style={{ marginTop: 8 }}>
+        <p className="muted">Бот спросит получателя без вашего имени, а ответ придёт в ваш анонимный чат.</p>
+        <label className="field">
+          <span>Вопрос</span>
+          <input value={question} maxLength={300} onChange={(event) => setQuestion(event.target.value)} placeholder="Например: какой размер или любимый вкус?" />
+        </label>
+        <button className="btn btn-pine" style={{ marginTop: 8 }} type="submit" disabled={question.trim().length < 2}>
+          Отправить вопрос
+        </button>
+        {sent ? <p className="ok">Эльф уже отправил вопрос получателю!</p> : null}
+        {error ? <p className="banner">{error}</p> : null}
+      </form>
+    </details>
   );
 }
 
@@ -118,23 +138,30 @@ export function ElfInbox({ assignmentId }: { assignmentId: string }) {
   if (!rows.length) return null;
 
   return (
-    <div style={{ marginTop: 12 }}>
+    <div className="details-box" style={{ background: "#fff4d9", borderColor: "rgba(217, 164, 65, 0.5)" }}>
+      <strong>🧝 Вопрос от вашего Санты</strong>
       {rows.map((row) => (
         <form
           key={row.id}
+          style={{ marginTop: 8 }}
           onSubmit={async (event) => {
             event.preventDefault();
+            if (!drafts[row.id]?.trim()) return;
             await api("/api/elf/answer", { questionId: row.id, answer: drafts[row.id] || "" });
             await load();
           }}
         >
-          <p>Эльф: «{row.question}»</p>
-          <input
-            value={drafts[row.id] || ""}
-            onChange={(event) => setDrafts((prev) => ({ ...prev, [row.id]: event.target.value }))}
-            placeholder="Ваш ответ"
-          />
-          <button className="btn btn-ghost" style={{ marginTop: 8 }} type="submit">Ответить эльфу</button>
+          <p style={{ margin: "4px 0 8px", fontWeight: 500 }}>«{row.question}»</p>
+          <div className="field" style={{ marginTop: 0 }}>
+            <input
+              value={drafts[row.id] || ""}
+              onChange={(event) => setDrafts((prev) => ({ ...prev, [row.id]: event.target.value }))}
+              placeholder="Ваш ответ…"
+            />
+          </div>
+          <button className="btn btn-pine" style={{ marginTop: 8 }} type="submit">
+            Ответить Санте
+          </button>
         </form>
       ))}
     </div>
@@ -153,13 +180,21 @@ export function ThanksNote({ assignmentId }: { assignmentId: string }) {
   }
 
   return (
-    <form onSubmit={submit} style={{ marginTop: 12 }}>
+    <form onSubmit={submit} style={{ marginTop: 14 }}>
       <label className="field">
-        <span>Записка</span>
-        <textarea maxLength={500} value={text} onChange={(event) => setText(event.target.value)} />
+        <span>Записка с благодарностью (попадёт в Историю вечера)</span>
+        <textarea
+          maxLength={500}
+          value={text}
+          onChange={(event) => {
+            setSaved(false);
+            setText(event.target.value);
+          }}
+          placeholder="Спасибо огромное за подарок! Очень угадал с…"
+        />
       </label>
-      <button className="btn btn-ghost" type="submit">Сохранить записку</button>
-      {saved ? <p className="ok">Сохранено.</p> : null}
+      <button className="btn btn-ghost" style={{ marginTop: 8 }} type="submit">Сохранить записку</button>
+      {saved ? <p className="ok">Записка сохранена — её увидят после раскрытия!</p> : null}
     </form>
   );
 }

@@ -21,6 +21,7 @@ export function LoginPage() {
 
   const pending = localStorage.getItem(PENDING_JOIN);
   const redirectTo = pending ? `${window.location.origin}/join/${pending}` : window.location.origin;
+  const inTelegram = Boolean(window.Telegram?.WebApp?.initData);
 
   async function sendEmail(event: FormEvent) {
     event.preventDefault();
@@ -64,25 +65,34 @@ export function LoginPage() {
 
   return (
     <main className="screen">
-      <Sprig />
-      <p className="eyebrow">Новогодний обмен</p>
-      <h1 className="display" style={{ fontSize: 64, margin: "6px 0 8px" }}>
-        Тайный
-        <br />
-        Санта
-      </h1>
-      <p className="muted">Каждый дарит одному. Свою пару видите только вы.</p>
+      <div className="hero-panel" style={{ marginTop: 12 }}>
+        <Sprig size={56} />
+        <p className="eyebrow" style={{ marginTop: 12 }}>Новогодний обмен</p>
+        <h1 className="display" style={{ fontSize: 44, margin: "6px 0 8px" }}>
+          Тайный Санта
+        </h1>
+        <p className="muted-light" style={{ margin: 0 }}>
+          Каждый дарит одному. Свою пару видите только вы — даже организатор не знает чужих пар.
+        </p>
+      </div>
 
-      <div className="card" style={{ marginTop: 22 }}>
-        {window.Telegram?.WebApp?.initData ? <p>{authError || "Входим…"}</p> : null}
-        {authError && !window.Telegram?.WebApp?.initData ? <p className="banner">{authError}</p> : null}
+      <div className="card" style={{ marginTop: 16 }}>
+        {inTelegram ? (
+          <div style={{ marginBottom: 10 }}>
+            <strong>Вход через Telegram</strong>
+            <p className="muted">{authError || "Проверяем аккаунт…"}</p>
+          </div>
+        ) : null}
 
-        <div className="chips">
-          <button type="button" className={mode === "email" ? "chip on" : "chip"} onClick={() => { setMode("email"); setSent(false); }}>
+        {authError ? <div className="banner">{authError}</div> : null}
+
+        <strong style={{ fontSize: 15 }}>Вход через браузер</strong>
+        <div className="seg">
+          <button type="button" className={mode === "email" ? "seg-btn on" : "seg-btn"} onClick={() => { setMode("email"); setSent(false); }}>
             Почта
           </button>
-          <button type="button" className={mode === "phone" ? "chip on" : "chip"} onClick={() => { setMode("phone"); setSent(false); }}>
-            Телефон
+          <button type="button" className={mode === "phone" ? "seg-btn on" : "seg-btn"} onClick={() => { setMode("phone"); setSent(false); }}>
+            Телефон (SMS)
           </button>
         </div>
 
@@ -93,9 +103,9 @@ export function LoginPage() {
               <input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@mail.com" />
             </label>
             <button className="btn btn-gold" style={{ marginTop: 14 }} disabled={busy} type="submit">
-              {busy ? "Отправляем…" : "Прислать ссылку"}
+              {busy ? "Отправляем…" : "Получить ссылку для входа"}
             </button>
-            {sent ? <p className="ok" style={{ marginTop: 12 }}>Письмо отправлено.</p> : null}
+            {sent ? <p className="ok">Письмо отправлено! Откройте ссылку из письма.</p> : null}
           </form>
         ) : (
           <form onSubmit={sent ? confirmPhone : sendPhone}>
@@ -114,7 +124,7 @@ export function LoginPage() {
             </button>
           </form>
         )}
-        {error ? <p className="banner" style={{ marginTop: 12 }}>{error}</p> : null}
+        {error ? <p className="banner">{error}</p> : null}
       </div>
     </main>
   );

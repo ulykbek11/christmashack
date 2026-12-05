@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { Splash } from "../components/ui";
+import { Splash, Sprig } from "../components/ui";
 import { LoginPage } from "./Login";
 
 export function JoinPage() {
@@ -38,15 +38,18 @@ export function JoinPage() {
   return (
     <main className="screen">
       <div className="center-screen">
-        <div>
-          <h1 className="display" style={{ fontSize: 42 }}>Вступаем…</h1>
+        <div className="hero-panel" style={{ width: "100%" }}>
+          <Sprig size={56} />
+          <h1 className="display" style={{ fontSize: 32, margin: "12px 0 6px" }}>Вступаем в группу…</h1>
           {error ? (
             <>
-              <p className="banner">{error}</p>
-              <button type="button" className="btn btn-gold" onClick={() => navigate("/")}>На главную</button>
+              <div className="banner">{error}</div>
+              <button type="button" className="btn btn-gold" style={{ marginTop: 12 }} onClick={() => navigate("/")}>
+                На главную
+              </button>
             </>
           ) : (
-            <p className="muted">Код {normalized}</p>
+            <p className="muted-light">Код приглашения: {normalized}</p>
           )}
         </div>
       </div>

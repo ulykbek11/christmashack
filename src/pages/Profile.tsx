@@ -3,11 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
-import { Top } from "../components/ui";
+import { Avatar, Top, useToast } from "../components/ui";
 
 export function ProfilePage() {
   const { session, profile, refreshProfile, signOut } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   const [name, setName] = useState(profile?.display_name ?? "");
   const [phrase, setPhrase] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +24,10 @@ export function ProfilePage() {
     const { error: updateError } = await supabase.from("profiles").update({ display_name: name.trim() }).eq("id", session.user.id);
     setBusy(false);
     if (updateError) setError(updateError.message);
-    else await refreshProfile();
+    else {
+      await refreshProfile();
+      toast("Имя сохранено");
+    }
   }
 
   async function remove() {
@@ -42,15 +46,27 @@ export function ProfilePage() {
   return (
     <main className="screen">
       <Top title="Профиль" back />
-      <h1 className="display" style={{ fontSize: 42 }}>{profile?.display_name || "Участник"}</h1>
-      <p className="muted">{telegram ? "Telegram" : email}</p>
+
+      <div className="hero-panel row" style={{ gap: 14, marginBottom: 14 }}>
+        <Avatar name={profile?.display_name || "У"} url={profile?.avatar_url} size={58} />
+        <div>
+          <h1 className="display" style={{ fontSize: 28, margin: 0 }}>{profile?.display_name || "Участник"}</h1>
+          <p className="muted-light" style={{ margin: "2px 0 0" }}>
+            {telegram ? "Аккаунт Telegram" : email}
+          </p>
+        </div>
+      </div>
+
       <form onSubmit={save} className="card">
         <label className="field" style={{ marginTop: 0 }}>
-          <span>Имя</span>
+          <span>Имя для других участников</span>
           <input required minLength={1} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
         </label>
-        <button className="btn btn-gold" style={{ marginTop: 12 }} disabled={busy} type="submit">Сохранить</button>
+        <button className="btn btn-pine" style={{ marginTop: 12 }} disabled={busy} type="submit">
+          Сохранить имя
+        </button>
       </form>
+
       <button
         type="button"
         className="btn btn-ghost"
@@ -60,20 +76,22 @@ export function ProfilePage() {
           navigate("/login", { replace: true });
         }}
       >
-        Выйти
+        Выйти из аккаунта
       </button>
-      <div className="card" style={{ marginTop: 18 }}>
-        <strong>Удалить аккаунт</strong>
-        <p className="muted">Имя и контакты будут стёрты.</p>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <strong style={{ color: "var(--danger)" }}>Удалить аккаунт</strong>
+        <p className="muted">Имя, контакты и вишлисты будут полностью стёрты.</p>
         <label className="field">
-          <span>Введите УДАЛИТЬ</span>
-          <input value={phrase} onChange={(event) => setPhrase(event.target.value)} />
+          <span>Введите слово УДАЛИТЬ для подтверждения</span>
+          <input value={phrase} onChange={(event) => setPhrase(event.target.value)} placeholder="УДАЛИТЬ" />
         </label>
-        <button type="button" className="btn btn-danger" disabled={busy || phrase !== "УДАЛИТЬ"} onClick={remove}>
+        <button type="button" className="btn btn-danger" style={{ marginTop: 12 }} disabled={busy || phrase !== "УДАЛИТЬ"} onClick={remove}>
           Удалить навсегда
         </button>
       </div>
-      {error ? <div className="banner" style={{ marginTop: 12 }}>{error}</div> : null}
+
+      {error ? <div className="banner">{error}</div> : null}
     </main>
   );
 }

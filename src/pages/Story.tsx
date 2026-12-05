@@ -54,9 +54,10 @@ export function StoryPage() {
 
   return (
     <main className="screen">
+      <Top title="История вечера" back />
       <StoryPlayer story={story} />
-      <button type="button" className="btn btn-ghost" style={{ marginTop: 12 }} onClick={publish}>
-        Ссылка, чтобы переслать историю
+      <button type="button" className="btn btn-pine" style={{ marginTop: 12 }} onClick={publish}>
+        Скопировать публичную ссылку на историю
       </button>
     </main>
   );

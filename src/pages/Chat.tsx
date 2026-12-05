@@ -79,33 +79,57 @@ export function ChatPage() {
   }
 
   return (
-    <main className="screen">
-      <Top title={context?.title || "Чат"} back />
-      <p className="muted">
-        {context?.role === "recipient" ? "Имя скрыто · " : null}
-        <Link to={`/g/${id}`}>{context?.group_name || "Группа"}</Link>
-      </p>
+    <main className="chat-shell">
+      <Top title={context?.title || "Анонимный чат"} back />
+
+      <div className="card-soft" style={{ padding: "12px 14px", marginBottom: 8 }}>
+        <div className="between">
+          <span className="eyebrow">
+            {context?.role === "recipient" ? "Санта пишет анонимно" : "Вы пишете анонимно"}
+          </span>
+          <Link to={`/g/${id}`} className="linkish" style={{ padding: 0 }}>
+            В группу
+          </Link>
+        </div>
+        <p className="muted-light" style={{ marginTop: 4 }}>
+          {context?.subtitle || "Имя дарителя скрыто — даже организатор не видит переписку."}
+        </p>
+      </div>
+
       {error ? <div className="banner">{error}</div> : null}
-      <div>
+
+      <div className="chat-feed">
         {messages.map((message) => {
           const mine = context?.role === "giver" ? message.from_giver : !message.from_giver;
           if (message.kind === "elf") {
-            return <p key={message.id} className="muted">{message.body}</p>;
+            return (
+              <div key={message.id} className="card-soft" style={{ marginTop: 8, padding: "10px 12px" }}>
+                <span className="eyebrow">Эльф-разведчик</span>
+                <p style={{ margin: "4px 0 0", fontSize: 14 }}>{message.body}</p>
+              </div>
+            );
           }
           return (
             <div key={message.id} className={mine ? "bubble-wrap mine" : "bubble-wrap"}>
               <div className="bubble">
-                <div style={{ fontSize: 12, opacity: 0.7 }}>{mine ? "Вы" : context?.role === "giver" ? context.title : "Тайный Санта"}</div>
+                <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.72, marginBottom: 2 }}>
+                  {mine ? "Вы" : context?.role === "giver" ? context.title : "Тайный Санта"}
+                </div>
                 {message.body}
               </div>
             </div>
           );
         })}
-        {messages.length === 0 ? <p className="muted">Напишите первым.</p> : null}
+        {messages.length === 0 ? (
+          <div className="center-screen" style={{ minHeight: "36dvh" }}>
+            <p className="muted-light">Пока тихо. Напишите первым — например, уточните цвет, размер или удобный адрес доставки.</p>
+          </div>
+        ) : null}
         <div ref={bottom} />
       </div>
+
       <form className="chat-dock" onSubmit={send}>
-        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Сообщение" maxLength={1000} />
+        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Написать сообщение…" maxLength={1000} />
         <button className="btn btn-gold" type="submit" aria-label="Отправить">
           <IconSend />
         </button>

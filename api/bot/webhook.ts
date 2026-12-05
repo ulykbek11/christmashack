@@ -11,7 +11,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
   const header = req.headers["x-telegram-bot-api-secret-token"];
   if (secret && header !== secret) {
     res.status(401).json({ ok: false });
@@ -25,6 +25,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    if (!bot.isInited()) {
+      await bot.init();
+    }
     const update = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
     await bot.handleUpdate(update);
     res.status(200).json({ ok: true });

@@ -1,15 +1,15 @@
 type TelegramResult<T> = { ok: boolean; result?: T; description?: string };
 
 export function botToken(): string | null {
-  return process.env.TELEGRAM_BOT_TOKEN || null;
+  return process.env.TELEGRAM_BOT_TOKEN?.trim() || null;
 }
 
 export function botUsername(): string {
-  return (process.env.TELEGRAM_BOT_USERNAME || process.env.VITE_BOT_USERNAME || "santahackathonbot").replace(/^@/, "");
+  return (process.env.TELEGRAM_BOT_USERNAME || process.env.VITE_BOT_USERNAME || "santahackathonbot").trim().replace(/^@/, "");
 }
 
 export function webAppUrl(): string {
-  return (process.env.WEBAPP_URL || "").replace(/\/$/, "");
+  return (process.env.WEBAPP_URL || "").trim().replace(/\/$/, "");
 }
 
 export async function telegramMethod<T>(method: string, body: Record<string, unknown>): Promise<T | null> {

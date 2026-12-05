@@ -122,11 +122,14 @@ export function StoryPlayer({ story, onClose }: { story: StoryData; onClose?: ()
         {slide?.node}
       </motion.div>
       <div className="story-actions">
-        <button type="button" className="btn btn-ghost" onClick={() => go(index - 1)}>Назад</button>
+        <button type="button" className="btn btn-ghost" disabled={index === 0} onClick={() => go(index - 1)}>Назад</button>
         <button type="button" className="btn btn-gold" onClick={() => (index === slides.length - 1 ? share() : go(index + 1))}>
           {index === slides.length - 1 ? "Поделиться" : "Дальше"}
         </button>
       </div>
+      <p className="muted-light" style={{ textAlign: "center", marginTop: 8, fontSize: 12.5 }}>
+        Слайд {index + 1} из {slides.length} · можно свайпать влево/вправо
+      </p>
       {onClose ? (
         <button type="button" className="linkish story-close" onClick={onClose}>Закрыть</button>
       ) : null}

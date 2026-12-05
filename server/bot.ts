@@ -9,11 +9,20 @@ import { ensureTelegramUser } from "./telegram-user.js";
 
 let bot: Bot | null = null;
 
-function appButton(code?: string | null) {
+function appButton(code?: string | null, allowWebApp = true) {
   const base = webAppUrl();
   const label = code ? "Вступить в группу" : "Открыть Тайного Санту";
-  if (!base) {
-    return { inline_keyboard: [[{ text: label, url: code ? telegramInviteLink(code) : `https://t.me/${botUsername()}` }]] };
+  if (!base || !allowWebApp) {
+    return {
+      inline_keyboard: [
+        [
+          {
+            text: label,
+            url: code ? telegramInviteLink(code) : `https://t.me/${botUsername()}?startapp`,
+          },
+        ],
+      ],
+    };
   }
   const url = code ? `${base}/join/${code}` : base;
   return { inline_keyboard: [[{ text: label, web_app: { url } }]] };
@@ -31,6 +40,7 @@ export function getBot(): Bot | null {
 
   bot.command("start", async (ctx) => {
     const code = typeof ctx.match === "string" ? ctx.match.trim() : "";
+    const allowWebApp = !isGroup(ctx.chat.type);
     const lines = [
       "Тайный Санта на связи.",
       "",
@@ -38,10 +48,11 @@ export function getBot(): Bot | null {
     ];
     if (code) lines.push("", `Код приглашения: ${code}`, telegramInviteLink(code));
     lines.push("", "После /start я смогу присылать личные уведомления.");
-    await ctx.reply(lines.join("\n"), { reply_markup: appButton(code || null) });
+    await ctx.reply(lines.join("\n"), { reply_markup: appButton(code || null, allowWebApp) });
   });
 
   bot.command("help", async (ctx) => {
+    const allowWebApp = !isGroup(ctx.chat.type);
     await ctx.reply(
       [
         "В личке — кнопка открывает приложение.",
@@ -51,7 +62,7 @@ export function getBot(): Bot | null {
         "",
         "Исключения (муж и жена) задаются в приложении до жребия.",
       ].join("\n"),
-      { reply_markup: appButton(null) },
+      { reply_markup: appButton(null, allowWebApp) },
     );
   });
 

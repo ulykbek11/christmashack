@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { formatKzt, giftDefault, shiftDays } from "../lib/format";
 import { supabase } from "../lib/supabase";
-import { Top } from "../components/ui";
+import { IconGift, Top } from "../components/ui";
 
 const CHIPS = [5000, 10000, 15000, 20000];
 
@@ -36,14 +36,31 @@ export function NewGroupPage() {
   return (
     <main className="screen">
       <Top title="Новая группа" back />
-      <h1 className="display" style={{ fontSize: 44, marginTop: 4 }}>Как назовём?</h1>
-      <form onSubmit={submit}>
-        <label className="field">
-          <span>Название</span>
-          <input required minLength={2} maxLength={80} autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Офис на Достык" />
+
+      <div className="hero-panel" style={{ marginBottom: 14 }}>
+        <span className="eyebrow">Шаг 1 из 3</span>
+        <h1 className="display" style={{ fontSize: 30, margin: "6px 0 4px" }}>Создаём обмен</h1>
+        <p className="muted-light" style={{ margin: 0 }}>
+          Придумайте название и бюджет — на следующем шаге сразу получите ссылку для друзей.
+        </p>
+      </div>
+
+      <form onSubmit={submit} className="card">
+        <label className="field" style={{ marginTop: 0 }}>
+          <span>Название группы</span>
+          <input
+            required
+            minLength={2}
+            maxLength={80}
+            autoFocus
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Например: Друзья, Семья или Офис"
+          />
         </label>
+
         <div className="field">
-          <span>Бюджет · {formatKzt(budget)}</span>
+          <span>Бюджет на подарок · <strong>{formatKzt(budget)}</strong></span>
           <div className="chips">
             {CHIPS.map((value) => (
               <button key={value} type="button" className={budget === value ? "chip on" : "chip"} onClick={() => setBudget(value)}>
@@ -60,27 +77,38 @@ export function NewGroupPage() {
             aria-label="Свой бюджет"
           />
         </div>
-        <p className="muted">
-          Жеребьёвка {drawDate.split("-").reverse().join(".")}, вручение {giftDate.split("-").reverse().join(".")}.{" "}
-          <button type="button" className="linkish" onClick={() => setDatesOpen((open) => !open)}>
-            {datesOpen ? "Скрыть даты" : "Изменить даты"}
-          </button>
-        </p>
-        {datesOpen ? (
-          <div className="card">
-            <label className="field" style={{ marginTop: 0 }}>
-              <span>Дата жеребьёвки</span>
-              <input type="date" required value={drawDate} onChange={(event) => setDrawDate(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>Дата вручения</span>
-              <input type="date" required value={giftDate} onChange={(event) => setGiftDate(event.target.value)} />
-            </label>
+
+        <div className="details-box">
+          <div className="between">
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>Даты уже выбраны</div>
+              <div className="muted" style={{ marginTop: 2 }}>
+                Жеребьёвка {drawDate.split("-").reverse().join(".")} · вручение {giftDate.split("-").reverse().join(".")}
+              </div>
+            </div>
+            <button type="button" className="linkish" onClick={() => setDatesOpen((open) => !open)}>
+              {datesOpen ? "Готово" : "Изменить"}
+            </button>
           </div>
-        ) : null}
-        {error ? <div className="banner" style={{ marginTop: 12 }}>{error}</div> : null}
+          {datesOpen ? (
+            <div style={{ marginTop: 8 }}>
+              <label className="field">
+                <span>Дата автожеребьёвки (вручную можно в любой момент)</span>
+                <input type="date" required value={drawDate} onChange={(event) => setDrawDate(event.target.value)} />
+              </label>
+              <label className="field">
+                <span>Дата вручения подарков</span>
+                <input type="date" required value={giftDate} onChange={(event) => setGiftDate(event.target.value)} />
+              </label>
+            </div>
+          ) : null}
+        </div>
+
+        {error ? <div className="banner">{error}</div> : null}
+
         <button className="btn btn-gold" style={{ marginTop: 16 }} disabled={busy} type="submit">
-          {busy ? "Создаём…" : "Создать группу"}
+          <IconGift />
+          {busy ? "Создаём группу…" : "Создать и пригласить друзей"}
         </button>
       </form>
     </main>
