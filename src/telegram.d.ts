@@ -1,0 +1,26 @@
+export {};
+
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        ready: () => void;
+        expand: () => void;
+        initData: string;
+        initDataUnsafe?: { start_param?: string; user?: { id?: number; first_name?: string } };
+        setHeaderColor?: (color: string) => void;
+        setBackgroundColor?: (color: string) => void;
+        HapticFeedback?: {
+          impactOccurred: (style: "light" | "medium" | "heavy" | "rigid" | "soft") => void;
+          notificationOccurred: (type: "error" | "success" | "warning") => void;
+        };
+        BackButton?: {
+          show: () => void;
+          hide: () => void;
+          onClick: (cb: () => void) => void;
+          offClick: (cb: () => void) => void;
+        };
+      };
+    };
+  }
+}
