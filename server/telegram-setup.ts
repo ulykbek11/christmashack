@@ -27,6 +27,8 @@ export async function setupTelegram(): Promise<{ ok: true; username: string; web
   await telegramMethod("setMyCommands", {
     commands: [
       { command: "start", description: "Открыть Тайного Санту" },
+      { command: "santa", description: "Начать обмен в этом чате" },
+      { command: "draw", description: "Запустить жеребьёвку" },
       { command: "help", description: "Как устроен обмен" },
     ],
   });

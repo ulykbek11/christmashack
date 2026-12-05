@@ -127,3 +127,33 @@ export async function seedDemo(db: SupabaseClient, organizerId: string): Promise
 
   return { groupId, inviteCode: group.invite_code as string };
 }
+
+const NOTES = [
+  "Спасибо — попали точно в желание.",
+  "Упаковка была отдельным подарком. Спасибо!",
+  "Не ждал такого, и это лучшее в этом году.",
+  "Оставлю себе на видном месте.",
+];
+
+export async function playoutDemo(db: SupabaseClient, organizerId: string, groupId: string): Promise<void> {
+  const { data: group } = await db.from("groups").select("organizer_id, is_demo, status").eq("id", groupId).maybeSingle();
+  if (!group?.is_demo || group.organizer_id !== organizerId) throw httpError(403, "Это только для вашей демо-группы");
+  if (group.status === "gathering") throw httpError(409, "Сначала проведите жеребьёвку");
+
+  const { data: rows } = await db.from("assignments").select("id, giver_id, recipient_id").eq("group_id", groupId);
+  const ids = [...new Set((rows ?? []).flatMap((row) => [row.giver_id as string, row.recipient_id as string]))];
+  const { data: profiles } = await db.from("profiles").select("id, is_demo").in("id", ids);
+  const demoIds = new Set((profiles ?? []).filter((profile) => profile.is_demo).map((profile) => profile.id as string));
+  const now = new Date().toISOString();
+  let note = 0;
+  for (const row of rows ?? []) {
+    const patch: { bought_at?: string; received_at?: string; thanks_text?: string } = {};
+    if (demoIds.has(row.giver_id as string)) patch.bought_at = now;
+    if (demoIds.has(row.recipient_id as string)) {
+      patch.received_at = now;
+      patch.thanks_text = NOTES[note % NOTES.length];
+      note += 1;
+    }
+    if (Object.keys(patch).length) await db.from("assignments").update(patch).eq("id", row.id);
+  }
+}

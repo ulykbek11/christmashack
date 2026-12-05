@@ -12,12 +12,15 @@
     "setup:telegram": "tsx scripts/setup-telegram.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^4.0.130",
     "@supabase/supabase-js": "^2.86.2",
+    "ai": "^7.1.1",
     "framer-motion": "^11.15.0",
     "grammy": "^1.35.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.1"
+    "react-router-dom": "^6.28.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

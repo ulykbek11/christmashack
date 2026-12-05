@@ -12,3 +12,10 @@ export function addDays(isoDate: string, days: number): string {
 export function almatyMorning(isoDate: string): string {
   return `${isoDate}T09:00:00+05:00`;
 }
+
+export function defaultGiftDate(now = new Date()): string {
+  const today = todayAlmaty(now);
+  const year = Number(today.slice(0, 4));
+  const end = `${year}-12-31`;
+  return today <= end ? end : `${year + 1}-12-31`;
+}
