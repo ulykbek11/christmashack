@@ -1,8 +1,8 @@
-import { verifyTelegramInitData } from "../../shared/telegram";
-import { assertMethod, handler, httpError, readBody } from "../../server/http";
-import { admin } from "../../server/supabase";
-import { botToken } from "../../server/telegram-api";
-import { ensureTelegramUser } from "../../server/telegram-user";
+import { verifyTelegramInitData } from "../../shared/telegram.js";
+import { assertMethod, handler, httpError, readBody } from "../../server/http.js";
+import { admin } from "../../server/supabase.js";
+import { botToken } from "../../server/telegram-api.js";
+import { ensureTelegramUser } from "../../server/telegram-user.js";
 
 export default handler(async (req, res) => {
   assertMethod(req, ["POST"]);

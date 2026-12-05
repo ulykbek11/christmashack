@@ -1,6 +1,6 @@
-import { assertMethod, handler, httpError, readBody } from "../../server/http";
-import { playoutDemo, seedDemo } from "../../server/demo";
-import { admin, requireUser } from "../../server/supabase";
+import { assertMethod, handler, httpError, readBody } from "../../server/http.js";
+import { playoutDemo, seedDemo } from "../../server/demo.js";
+import { admin, requireUser } from "../../server/supabase.js";
 
 // One function for /api/demo/seed and /api/demo/playout (Vercel Hobby allows 12 functions per deployment).
 export default handler(async (req, res) => {

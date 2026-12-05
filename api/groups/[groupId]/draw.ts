@@ -1,6 +1,6 @@
-import { assertMethod, handler, queryParam } from "../../../server/http";
-import { performDraw } from "../../../server/draw-service";
-import { admin, requireUser } from "../../../server/supabase";
+import { assertMethod, handler, queryParam } from "../../../server/http.js";
+import { performDraw } from "../../../server/draw-service.js";
+import { admin, requireUser } from "../../../server/supabase.js";
 
 export default handler(async (req, res) => {
   assertMethod(req, ["POST"]);

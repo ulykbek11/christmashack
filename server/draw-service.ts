@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { drawResponseForActor, drawSecretSanta } from "../shared/draw";
-import { httpError } from "./http";
-import { notifyDraw } from "./notify";
+import { drawResponseForActor, drawSecretSanta } from "../shared/draw.js";
+import { httpError } from "./http.js";
+import { notifyDraw } from "./notify.js";
 
 type GroupRow = {
   id: string;

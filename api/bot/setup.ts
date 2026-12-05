@@ -1,5 +1,5 @@
-import { assertMethod, handler, httpError } from "../../server/http";
-import { setupTelegram } from "../../server/telegram-setup";
+import { assertMethod, handler, httpError } from "../../server/http.js";
+import { setupTelegram } from "../../server/telegram-setup.js";
 
 export default handler(async (req, res) => {
   assertMethod(req, ["POST"]);

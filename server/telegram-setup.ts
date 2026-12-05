@@ -1,5 +1,5 @@
-import { botToken, botUsername, webAppUrl, telegramMethod } from "./telegram-api";
-import { httpError } from "./http";
+import { botToken, botUsername, webAppUrl, telegramMethod } from "./telegram-api.js";
+import { httpError } from "./http.js";
 
 export async function setupTelegram(): Promise<{ ok: true; username: string; webhook: string }> {
   if (!botToken()) throw httpError(500, "Нет TELEGRAM_BOT_TOKEN");

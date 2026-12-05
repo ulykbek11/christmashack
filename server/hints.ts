@@ -2,8 +2,8 @@ import { generateText, Output, gateway } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { fallbackGiftIdeas, type GiftIdea } from "../shared/ideas";
-import { httpError } from "./http";
+import { fallbackGiftIdeas, type GiftIdea } from "../shared/ideas.js";
+import { httpError } from "./http.js";
 
 const ideaSchema = z.object({
   ideas: z.array(z.object({

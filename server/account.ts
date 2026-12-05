@@ -1,6 +1,6 @@
 import type { User } from "@supabase/supabase-js";
-import { admin, userClient } from "./supabase";
-import { httpError } from "./http";
+import { admin, userClient } from "./supabase.js";
+import { httpError } from "./http.js";
 
 export async function deleteAccount(token: string, user: User): Promise<void> {
   const scoped = userClient(token);

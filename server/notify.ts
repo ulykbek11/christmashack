@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { sendTelegramMessage } from "./telegram-api";
+import { sendTelegramMessage } from "./telegram-api.js";
 
 function preview(body: string): string {
   const clean = body.replace(/\s+/g, " ").trim();

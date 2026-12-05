@@ -1,6 +1,6 @@
-import { assertMethod, handler, httpError, readBody } from "../../server/http";
-import { giftHints } from "../../server/hints";
-import { admin, requireUser } from "../../server/supabase";
+import { assertMethod, handler, httpError, readBody } from "../../server/http.js";
+import { giftHints } from "../../server/hints.js";
+import { admin, requireUser } from "../../server/supabase.js";
 
 export default handler(async (req, res) => {
   assertMethod(req, ["POST"]);

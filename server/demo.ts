@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { httpError } from "./http";
-import { todayAlmaty } from "./dates";
+import { httpError } from "./http.js";
+import { todayAlmaty } from "./dates.js";
 
 const CAST = [
   {

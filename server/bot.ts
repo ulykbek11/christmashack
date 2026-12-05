@@ -1,11 +1,11 @@
 import { Bot } from "grammy";
-import { defaultGiftDate, todayAlmaty } from "./dates";
-import { performDraw } from "./draw-service";
-import { answerElfByReply } from "./elf";
-import { HttpError } from "./http";
-import { admin } from "./supabase";
-import { botToken, botUsername, telegramInviteLink, webAppUrl } from "./telegram-api";
-import { ensureTelegramUser } from "./telegram-user";
+import { defaultGiftDate, todayAlmaty } from "./dates.js";
+import { performDraw } from "./draw-service.js";
+import { answerElfByReply } from "./elf.js";
+import { HttpError } from "./http.js";
+import { admin } from "./supabase.js";
+import { botToken, botUsername, telegramInviteLink, webAppUrl } from "./telegram-api.js";
+import { ensureTelegramUser } from "./telegram-user.js";
 
 let bot: Bot | null = null;
 

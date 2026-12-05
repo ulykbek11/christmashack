@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import type { VercelRequest } from "@vercel/node";
-import { bearer, httpError } from "./http";
+import { bearer, httpError } from "./http.js";
 
 export function supabaseUrl(): string {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;

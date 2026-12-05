@@ -1,7 +1,7 @@
-import type { TelegramWebAppUser } from "../shared/telegram";
-import { telegramDisplayName } from "../shared/telegram";
-import { httpError } from "./http";
-import { admin } from "./supabase";
+import type { TelegramWebAppUser } from "../shared/telegram.js";
+import { telegramDisplayName } from "../shared/telegram.js";
+import { httpError } from "./http.js";
+import { admin } from "./supabase.js";
 
 const DOMAIN = "users.secretsanta.invalid";
 

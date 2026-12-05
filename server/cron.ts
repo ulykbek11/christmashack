@@ -1,7 +1,7 @@
-import { addDays, todayAlmaty } from "./dates";
-import { performDraw } from "./draw-service";
-import { sendTelegramMessage } from "./telegram-api";
-import { admin } from "./supabase";
+import { addDays, todayAlmaty } from "./dates.js";
+import { performDraw } from "./draw-service.js";
+import { sendTelegramMessage } from "./telegram-api.js";
+import { admin } from "./supabase.js";
 
 export async function runCron(): Promise<{ draws: number; reminders: number }> {
   const db = admin();

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { httpError } from "./http";
-import { notifyNewMessage } from "./notify";
-import { sendTelegramMessage } from "./telegram-api";
+import { httpError } from "./http.js";
+import { notifyNewMessage } from "./notify.js";
+import { sendTelegramMessage } from "./telegram-api.js";
 
 export async function askElf(db: SupabaseClient, actorId: string, assignmentId: string, question: string): Promise<{ id: string }> {
   const clean = question.trim();
@@ -82,7 +82,7 @@ export async function answerElf(db: SupabaseClient, actorId: string, questionId:
 }
 
 export async function answerElfByReply(telegramUserId: string, replyMessageId: string, text: string): Promise<boolean> {
-  const { admin } = await import("./supabase");
+  const { admin } = await import("./supabase.js");
   const db = admin();
   const { data: secret } = await db.from("profile_secrets").select("user_id").eq("telegram_id", telegramUserId).maybeSingle();
   if (!secret?.user_id) return false;

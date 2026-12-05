@@ -1,6 +1,6 @@
-import { assertMethod, bearer, handler } from "../../server/http";
-import { deleteAccount } from "../../server/account";
-import { requireUser } from "../../server/supabase";
+import { assertMethod, bearer, handler } from "../../server/http.js";
+import { deleteAccount } from "../../server/account.js";
+import { requireUser } from "../../server/supabase.js";
 
 export default handler(async (req, res) => {
   assertMethod(req, ["POST"]);

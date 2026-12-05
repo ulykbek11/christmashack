@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { setupTelegram } from "../server/telegram-setup";
+import { setupTelegram } from "../server/telegram-setup.js";
 
 function loadEnvFile() {
   try {

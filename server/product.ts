@@ -1,6 +1,6 @@
-import { assertPublicHttpsUrl, marketplaceSource, parseProductHtml, parseWildberriesCard, wildberriesArticle } from "../shared/marketplace";
-import { toKzt, type MoneyCurrency } from "../shared/money";
-import { httpError } from "./http";
+import { assertPublicHttpsUrl, marketplaceSource, parseProductHtml, parseWildberriesCard, wildberriesArticle } from "../shared/marketplace.js";
+import { toKzt, type MoneyCurrency } from "../shared/money.js";
+import { httpError } from "./http.js";
 
 const FALLBACK_RUB = 6.5;
 

@@ -1,4 +1,4 @@
-import { detectCurrency, type MoneyCurrency } from "./money";
+import { detectCurrency, type MoneyCurrency } from "./money.js";
 
 export type ParsedProduct = {
   title: string | null;
