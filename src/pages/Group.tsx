@@ -1,6 +1,5 @@
 import { FormEvent, lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { drawSecretSanta, seededRng } from "../../shared/draw";
 import { buildGroupNameMap } from "../../shared/names";
 import { RecipientDeliveryBox, SantaDeliveryBox } from "../components/Delivery";
 import { ElfAsk, ElfInbox, GiftHints, ThanksNote, useLinkPreview } from "../components/Extras";
@@ -63,14 +62,6 @@ type SantaThread = { assignment_id: string; bought: boolean; received: boolean }
 type Seal = { a: string; b: string; respected: boolean | null };
 type DrawnTab = "recipient" | "santa" | "group";
 
-type FairInfo = {
-  commitmentHash: string;
-  seed: string | null;
-  participants: string[];
-  exclusions: [string, string][];
-  pairs: { giver: string; recipient: string }[] | null;
-};
-
 type WishDraft = {
   title: string;
   comment: string;
@@ -112,14 +103,6 @@ function statusClass(status: string): string {
   if (status === "drawn") return "status-pill status-drawn";
   if (status === "revealed") return "status-pill status-revealed";
   return "status-pill status-gathering";
-}
-
-async function sha256Browser(input: string): Promise<string> {
-  const bytes = new TextEncoder().encode(input);
-  const digest = await window.crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 function WishCard({
@@ -190,8 +173,6 @@ export function GroupPage() {
   const [seals, setSeals] = useState<Seal[]>([]);
   const [revealed, setRevealed] = useState<{ giver: string; recipient: string }[] | null>(null);
   const [progress, setProgress] = useState<{ members: number; with_wishlist: number; bought: number; received: number } | null>(null);
-  const [fairInfo, setFairInfo] = useState<FairInfo | null>(null);
-  const [fairStatus, setFairStatus] = useState<string | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleBusy, setScheduleBusy] = useState(false);
 
@@ -329,10 +310,6 @@ export function GroupPage() {
       : null;
     setRecipient(card);
     setSanta((thread.data as SantaThread) ?? null);
-
-    api<FairInfo>(`/api/groups/${id}/draw`, { action: "fair" })
-      .then((fair) => setFairInfo(fair))
-      .catch(() => undefined);
 
     if (current.status !== "gathering") {
       api<{ thanksText: string; thanksPhoto: string | null }>(`/api/groups/${id}/draw`, { action: "santa_meta" })
@@ -603,30 +580,6 @@ export function GroupPage() {
       await load();
     } catch (revealError) {
       setError(revealError instanceof Error ? revealError.message : t.hintsError);
-    }
-  }
-
-  async function verifyFairness() {
-    if (!fairInfo?.seed || !fairInfo.pairs) return;
-    const computedHash = await sha256Browser(fairInfo.seed);
-    if (computedHash !== fairInfo.commitmentHash) {
-      setFairStatus(t.fairHashMismatch);
-      return;
-    }
-    const outcome = drawSecretSanta(fairInfo.participants, fairInfo.exclusions, seededRng(fairInfo.seed));
-    if (!outcome.ok) {
-      setFairStatus(t.fairReproduceFail);
-      return;
-    }
-    const key = (list: { giver: string; recipient: string }[]) =>
-      list
-        .map((p) => `${p.giver}->${p.recipient}`)
-        .sort()
-        .join("|");
-    if (key(outcome.pairs) === key(fairInfo.pairs)) {
-      setFairStatus(t.fairOk);
-    } else {
-      setFairStatus(t.fairPairMismatch);
     }
   }
 
@@ -926,28 +879,6 @@ export function GroupPage() {
     </section>
   );
 
-  const fairCard = fairInfo ? (
-    <section className="card">
-      <div className="between">
-        <strong style={{ fontSize: 14.5 }}>{t.fairTitle}</strong>
-        <span className="muted" style={{ margin: 0, fontSize: 12 }}>SHA-256</span>
-      </div>
-      <p className="muted" style={{ marginTop: 4 }}>
-        {group.status === "revealed" ? t.fairRevealedDesc : t.fairLockedDesc}
-      </p>
-      <div className="fair-hash">Commit: {fairInfo.commitmentHash}</div>
-      {fairInfo.seed ? (
-        <>
-          <div className="fair-hash">Seed: {fairInfo.seed}</div>
-          <button type="button" className="btn btn-pine" style={{ marginTop: 10 }} onClick={verifyFairness}>
-            {t.fairVerifyBtn}
-          </button>
-          {fairStatus ? <div className="ok">{fairStatus}</div> : null}
-        </>
-      ) : null}
-    </section>
-  ) : null;
-
   const giftTab = recipient ? (
     <div className="stack">
       <section className="card-gold">
@@ -1138,7 +1069,6 @@ export function GroupPage() {
         </section>
       ) : null}
 
-      {fairCard}
       {membersCard}
       <section className="card" style={{ padding: "12px 14px" }}>
         <GroupPoolBox groupId={id} isOrganizer={organizer} />
@@ -1182,7 +1112,6 @@ export function GroupPage() {
                 <section className="card" style={{ padding: "12px 14px" }}>
                   <GroupPoolBox groupId={id} isOrganizer={organizer} />
                 </section>
-                {fairCard}
               </>
             ) : (
               <>
@@ -1192,7 +1121,6 @@ export function GroupPage() {
                 <section className="card" style={{ padding: "12px 14px" }}>
                   <GroupPoolBox groupId={id} isOrganizer={organizer} />
                 </section>
-                {fairCard}
               </>
             )}
           </div>
