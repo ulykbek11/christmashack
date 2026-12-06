@@ -46,6 +46,18 @@ function extractOgUrl(html: string): string | null {
   return match[1].replace(/&amp;/g, "&").trim();
 }
 
+function titleFromKaspiSlug(url: URL): string | null {
+  const match = url.pathname.match(/\/shop\/p\/([a-z0-9-]+?)(?:-\d+)?\/?$/i);
+  if (!match?.[1]) return null;
+  const words = match[1]
+    .split("-")
+    .filter(Boolean)
+    .slice(0, 6);
+  if (!words.length) return null;
+  const joined = words.join(" ");
+  return joined.charAt(0).toUpperCase() + joined.slice(1);
+}
+
 export async function previewProduct(rawUrl: string): Promise<{
   title: string | null;
   image: string | null;
@@ -114,12 +126,16 @@ export async function previewProduct(rawUrl: string): Promise<{
     }
   }
 
+  if (!title && source === "kaspi") {
+    title = titleFromKaspiSlug(page);
+  }
+
   const rate = await rubPerKzt();
   const priceKzt = amount != null ? toKzt(amount, currency, rate.rate) : null;
   const note = !title && priceKzt == null && !image
-    ? ""
+    ? "Не удалось загрузить карточку — введите название и цену вручную."
     : priceKzt == null
-      ? "Название найдено — при желании укажите цену."
+      ? "Название подставлено — цену можно указать вручную."
       : currency === "RUB"
         ? `Цена пересчитана из рублей по курсу ${rate.rate.toFixed(2)}.`
         : "Данные подтянулись со страницы товара.";

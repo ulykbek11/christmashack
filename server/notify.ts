@@ -49,6 +49,104 @@ export async function notifyNewMessage(db: SupabaseClient, messageId: string, ac
   );
 }
 
+export async function notifyAssignmentStatus(
+  db: SupabaseClient,
+  assignmentId: string,
+  actorId: string,
+  statusKind: "bought" | "received",
+): Promise<void> {
+  const { data: assignment } = await db
+    .from("assignments")
+    .select("id, group_id, giver_id, recipient_id, bought_at, received_at")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  if (!assignment) return;
+
+  if (statusKind === "bought" && assignment.giver_id !== actorId) return;
+  if (statusKind === "received" && assignment.recipient_id !== actorId) return;
+  if (statusKind === "bought" && !assignment.bought_at) return;
+  if (statusKind === "received" && !assignment.received_at) return;
+
+  const targetUserId = statusKind === "bought" ? assignment.recipient_id : assignment.giver_id;
+  const kind = `${statusKind}:${assignment.id}`;
+  const { error } = await db.from("notification_log").insert({
+    group_id: assignment.group_id,
+    user_id: targetUserId,
+    kind,
+  });
+  if (error) return;
+
+  const { data: secret } = await db.from("profile_secrets").select("telegram_id").eq("user_id", targetUserId).maybeSingle();
+  if (!secret?.telegram_id) return;
+
+  const { data: group } = await db.from("groups").select("name").eq("id", assignment.group_id).maybeSingle();
+  const groupName = group?.name || "Тайный Санта";
+
+  if (statusKind === "bought") {
+    await sendTelegramMessage(
+      secret.telegram_id as string,
+      `Ваш Тайный Санта в «${groupName}» отметил, что подарок уже куплен.\n\nИмя дарителя по-прежнему скрыто.`,
+    );
+    return;
+  }
+
+  const { data: recipient } = await db.from("profiles").select("display_name").eq("id", assignment.recipient_id).maybeSingle();
+  await sendTelegramMessage(
+    secret.telegram_id as string,
+    `${recipient?.display_name || "Ваш получатель"} в «${groupName}» отметил, что подарок получен.`,
+  );
+}
+
+export async function notifyJoinedGroup(db: SupabaseClient, groupId: string, actorId: string): Promise<void> {
+  const { data: member } = await db
+    .from("group_members")
+    .select("user_id")
+    .eq("group_id", groupId)
+    .eq("user_id", actorId)
+    .maybeSingle();
+  if (!member) return;
+
+  const { data: group } = await db
+    .from("groups")
+    .select("id, name, organizer_id")
+    .eq("id", groupId)
+    .maybeSingle();
+  if (!group) return;
+
+  const { error: joinLogErr } = await db.from("notification_log").insert({
+    group_id: groupId,
+    user_id: actorId,
+    kind: `joined:${actorId}`,
+  });
+  if (joinLogErr) return;
+
+  const { count } = await db
+    .from("group_members")
+    .select("user_id", { count: "exact", head: true })
+    .eq("group_id", groupId);
+
+  const { data: actorProfile } = await db.from("profiles").select("display_name").eq("id", actorId).maybeSingle();
+  const actorName = actorProfile?.display_name || "Новый участник";
+
+  const { data: actorSecret } = await db.from("profile_secrets").select("telegram_id").eq("user_id", actorId).maybeSingle();
+  if (actorSecret?.telegram_id) {
+    await sendTelegramMessage(
+      actorSecret.telegram_id as string,
+      `Вы вступили в группу «${group.name}».\n\nЗаполните вишлист в приложении — так вашему Тайному Санте будет проще выбрать подарок.`,
+    );
+  }
+
+  if (group.organizer_id && group.organizer_id !== actorId) {
+    const { data: orgSecret } = await db.from("profile_secrets").select("telegram_id").eq("user_id", group.organizer_id).maybeSingle();
+    if (orgSecret?.telegram_id) {
+      await sendTelegramMessage(
+        orgSecret.telegram_id as string,
+        `${actorName} вступил(а) в «${group.name}». Участников: ${count ?? "—"}.`,
+      );
+    }
+  }
+}
+
 export async function notifyDraw(
   db: SupabaseClient,
   group: { id: string; name: string; budget_kzt: number; gift_date: string; telegram_chat_id: string | null },

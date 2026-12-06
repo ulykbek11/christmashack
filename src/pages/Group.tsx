@@ -1,12 +1,13 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Ceremony } from "../components/Ceremony";
 import { ElfAsk, ElfInbox, GiftHints, ThanksNote, useLinkPreview } from "../components/Extras";
 import { Avatar, Gift3D, GiftDivider, IconChat, IconCopy, IconShare, Top, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { formatDay, formatKzt, inviteLinks, statusLabel } from "../lib/format";
+import { formatDay, formatKzt, inviteLinks, statusLabel, todayAlmaty } from "../lib/format";
 import { supabase } from "../lib/supabase";
+
+const Ceremony = lazy(() => import("../components/Ceremony").then((m) => ({ default: m.Ceremony })));
 
 type GroupRow = {
   id: string;
@@ -140,7 +141,7 @@ export function GroupPage() {
   const [anti, setAnti] = useState(false);
   const [ceremony, setCeremony] = useState<RecipientCard["recipient"] | null>(null);
 
-  const preview = useLinkPreview(url, url.trim().length > 12);
+  const { preview, loading: previewLoading } = useLinkPreview(url, url.trim().length > 10);
   useEffect(() => {
     if (preview?.title) setTitle((current) => (current.trim() ? current : preview.title || current));
   }, [preview]);
@@ -341,6 +342,9 @@ export function GroupPage() {
     const { error: rpcError } = await supabase.rpc("set_bought", { p_assignment_id: recipient.assignment_id, p_value: value });
     if (rpcError) setError(rpcError.message);
     else {
+      if (value) {
+        api("/api/notify/message", { kind: "bought", assignmentId: recipient.assignment_id }).catch(() => undefined);
+      }
       toast(value ? "Отмечено: подарок куплен" : "Отметка снята");
       await load();
     }
@@ -351,13 +355,27 @@ export function GroupPage() {
     const { error: rpcError } = await supabase.rpc("set_received", { p_assignment_id: santa.assignment_id, p_value: value });
     if (rpcError) setError(rpcError.message);
     else {
+      if (value) {
+        api("/api/notify/message", { kind: "received", assignmentId: santa.assignment_id }).catch(() => undefined);
+      }
       toast(value ? "Получение отмечено" : "Отметка снята");
       await load();
     }
   }
 
   async function reveal() {
-    if (!supabase) return;
+    if (!supabase || !group) return;
+    const today = todayAlmaty();
+    if (group.gift_date > today && !group.is_demo) {
+      if (!confirm(`Дата вручения (${formatDay(group.gift_date)}) ещё не наступила. Раскрыть пары прямо сейчас для всех участников?`)) {
+        return;
+      }
+      const { error: dateError } = await supabase.from("groups").update({ gift_date: today }).eq("id", id);
+      if (dateError) {
+        setError(dateError.message);
+        return;
+      }
+    }
     const { error: rpcError } = await supabase.rpc("start_reveal", { p_group_id: id });
     if (rpcError) setError(rpcError.message);
     else {
@@ -447,18 +465,26 @@ export function GroupPage() {
           </label>
         ) : null}
 
-        {preview && !anti && (preview.title || preview.image || preview.priceKzt) ? (
-          <div className="wish-card" style={{ marginTop: 12 }}>
-            {preview.image ? <img src={preview.image} alt="" className="wish-thumb" /> : null}
-            <div>
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{preview.title || "Товар найден"}</div>
-              <div className="muted">
-                {preview.priceKzt ? formatKzt(preview.priceKzt) : ""}
-                {preview.priceKzt && preview.note ? " · " : ""}
-                {preview.note}
+        {!anti && previewLoading ? (
+          <p className="muted" style={{ marginTop: 8 }}>Загружаем данные товара…</p>
+        ) : null}
+
+        {!anti && !previewLoading && preview ? (
+          preview.title || preview.image || preview.priceKzt ? (
+            <div className="wish-card" style={{ marginTop: 12 }}>
+              {preview.image ? <img src={preview.image} alt="" className="wish-thumb" /> : null}
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{preview.title || "Товар найден"}</div>
+                <div className="muted">
+                  {preview.priceKzt ? formatKzt(preview.priceKzt) : ""}
+                  {preview.priceKzt && preview.note ? " · " : ""}
+                  {preview.note}
+                </div>
               </div>
             </div>
-          </div>
+          ) : preview.note ? (
+            <p className="muted" style={{ marginTop: 8 }}>{preview.note}</p>
+          ) : null
         ) : null}
 
         <button className="btn btn-pine" style={{ marginTop: 12 }} type="submit">
@@ -673,12 +699,10 @@ export function GroupPage() {
           <div className="eyebrow">Финал</div>
           <h3 className="display" style={{ fontSize: 24, margin: "6px 0 4px" }}>Раскрыть, кто кому дарил</h3>
           <p className="muted" style={{ marginBottom: 12 }}>
-            {group.is_demo
-              ? "Можно раскрыть пары и открыть Историю вечера."
-              : `Откроется в день вручения (${formatDay(group.gift_date)}).`}
+            Дата вручения: {formatDay(group.gift_date)}. Организатор может раскрыть пары прямо сейчас — сразу откроется История вечера (Wrapped).
           </p>
           <button type="button" className="btn btn-gold" onClick={reveal}>
-            Показать, кто кому дарил
+            Раскрыть пары сейчас
           </button>
         </section>
       ) : null}
@@ -742,9 +766,17 @@ export function GroupPage() {
             )}
           </div>
 
-          <div className="stack" style={{ marginTop: 14, textAlign: "center" }}>
-            <button type="button" className="linkish" onClick={leave}>Выйти из группы</button>
-            {organizer ? <button type="button" className="linkish" onClick={destroy}>Удалить группу</button> : null}
+          <div className="card-soft" style={{ marginTop: 18, display: "grid", gap: 14 }}>
+            <button type="button" className="btn btn-ghost" onClick={leave}>
+              Выйти из группы
+            </button>
+            {organizer ? (
+              <div style={{ paddingTop: 12, borderTop: "1px solid rgba(255, 253, 249, 0.14)", textAlign: "center" }}>
+                <button type="button" className="linkish" style={{ color: "#f6b8c0" }} onClick={destroy}>
+                  Удалить группу навсегда
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {organizer ? (
@@ -781,7 +813,9 @@ export function GroupPage() {
       )}
 
       {ceremony ? (
-        <Ceremony name={ceremony.display_name} avatar={ceremony.avatar_url} onDone={() => setCeremony(null)} />
+        <Suspense fallback={null}>
+          <Ceremony name={ceremony.display_name} avatar={ceremony.avatar_url} onDone={() => setCeremony(null)} />
+        </Suspense>
       ) : null}
     </main>
   );

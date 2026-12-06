@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
 import { supabase } from "../lib/supabase";
@@ -25,6 +26,7 @@ export function JoinPage() {
       if (joinError) setError(joinError.message);
       else {
         localStorage.removeItem(PENDING_JOIN);
+        api("/api/notify/message", { kind: "joined", groupId: data }).catch(() => undefined);
         navigate(`/g/${data}`, { replace: true });
       }
     });

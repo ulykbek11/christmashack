@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { api } from "./lib/api";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { PENDING_JOIN, readStartParam } from "./lib/format";
 import { supabase, supabaseConfigured } from "./lib/supabase";
@@ -11,7 +12,9 @@ import { JoinPage } from "./pages/Join";
 import { LoginPage } from "./pages/Login";
 import { NewGroupPage } from "./pages/NewGroup";
 import { ProfilePage } from "./pages/Profile";
-import { PublicStoryPage, StoryPage } from "./pages/Story";
+
+const StoryPage = lazy(() => import("./pages/Story").then((m) => ({ default: m.StoryPage })));
+const PublicStoryPage = lazy(() => import("./pages/Story").then((m) => ({ default: m.PublicStoryPage })));
 
 function Private({ children }: { children: JSX.Element }) {
   const { session, booting } = useAuth();
@@ -35,6 +38,7 @@ function InviteCatcher() {
     supabase.rpc("join_group", { p_code: code }).then(({ data, error }) => {
       if (!error && data) {
         localStorage.removeItem(PENDING_JOIN);
+        api("/api/notify/message", { kind: "joined", groupId: data }).catch(() => undefined);
         navigate(`/g/${data}`, { replace: true });
       }
     });
@@ -49,18 +53,20 @@ function Shell() {
       <Snow />
       <div className="app-frame">
         <InviteCatcher />
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/join/:code" element={<JoinPage />} />
-          <Route path="/" element={<Private><HomePage /></Private>} />
-          <Route path="/new" element={<Private><NewGroupPage /></Private>} />
-          <Route path="/g/:id" element={<Private><GroupPage /></Private>} />
-          <Route path="/g/:id/chat/:assignmentId" element={<Private><ChatPage /></Private>} />
-          <Route path="/g/:id/story" element={<Private><StoryPage /></Private>} />
-          <Route path="/s/:token" element={<PublicStoryPage />} />
-          <Route path="/me" element={<Private><ProfilePage /></Private>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<Splash />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/join/:code" element={<JoinPage />} />
+            <Route path="/" element={<Private><HomePage /></Private>} />
+            <Route path="/new" element={<Private><NewGroupPage /></Private>} />
+            <Route path="/g/:id" element={<Private><GroupPage /></Private>} />
+            <Route path="/g/:id/chat/:assignmentId" element={<Private><ChatPage /></Private>} />
+            <Route path="/g/:id/story" element={<Private><StoryPage /></Private>} />
+            <Route path="/s/:token" element={<PublicStoryPage />} />
+            <Route path="/me" element={<Private><ProfilePage /></Private>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </div>
     </>
   );

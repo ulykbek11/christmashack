@@ -6,29 +6,41 @@ import { supabase } from "../lib/supabase";
 type Idea = { title: string; why: string; approxKzt: number };
 type Preview = { title: string | null; image: string | null; priceKzt: number | null; note: string };
 
-export function useLinkPreview(url: string, enabled: boolean): Preview | null {
+export function useLinkPreview(url: string, enabled: boolean): { preview: Preview | null; loading: boolean } {
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [loading, setLoading] = useState(false);
+
   useEffect(() => {
-    if (!enabled || !/kaspi\.kz|ozon\.(ru|kz)|wildberries\.(ru|kz)|wb\.ru/i.test(url)) {
+    const trimmed = url.trim();
+    if (!enabled || !/^https:\/\/.+\..+/i.test(trimmed)) {
       setPreview(null);
+      setLoading(false);
       return;
     }
     let cancel = false;
+    setLoading(true);
     const timer = window.setTimeout(() => {
-      api<Preview>("/api/wishlist/preview", { url })
+      api<Preview>("/api/wishlist/preview", { url: trimmed })
         .then((result) => {
-          if (!cancel) setPreview(result);
+          if (!cancel) {
+            setPreview(result);
+            setLoading(false);
+          }
         })
         .catch(() => {
-          if (!cancel) setPreview(null);
+          if (!cancel) {
+            setPreview(null);
+            setLoading(false);
+          }
         });
-    }, 400);
+    }, 350);
     return () => {
       cancel = true;
       window.clearTimeout(timer);
     };
   }, [url, enabled]);
-  return preview;
+
+  return { preview, loading };
 }
 
 export function GiftHints({ groupId, budget }: { groupId: string; budget: number }) {

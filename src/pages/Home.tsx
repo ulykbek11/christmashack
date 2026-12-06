@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDay, formatKzt, PENDING_JOIN, statusLabel } from "../lib/format";
 import { supabase } from "../lib/supabase";
@@ -60,7 +61,10 @@ export function HomePage() {
     const { data, error: joinError } = await supabase.rpc("join_group", { p_code: code.trim() });
     setBusy(false);
     if (joinError) setError(joinError.message);
-    else navigate(`/g/${data}`);
+    else {
+      api("/api/notify/message", { kind: "joined", groupId: data }).catch(() => undefined);
+      navigate(`/g/${data}`);
+    }
   }
 
   const firstName = profile?.display_name.split(" ")[0];
