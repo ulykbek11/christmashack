@@ -1,30 +1,37 @@
+import { dateLocaleTag, pluralizeLocale, type Locale } from "../../shared/i18n";
 import { sanitizeDisplayName } from "../../shared/names";
 
-export function formatKzt(value: number): string {
-  return `${new Intl.NumberFormat("ru-RU").format(value)} ₸`;
+export function formatKzt(value: number, locale: Locale = "ru"): string {
+  return `${new Intl.NumberFormat(dateLocaleTag(locale)).format(value)} ₸`;
 }
 
-export function formatDay(iso: string): string {
+export function formatDay(iso: string, locale: Locale = "ru"): string {
   const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
-  return new Intl.DateTimeFormat("ru-RU", {
+  return new Intl.DateTimeFormat(dateLocaleTag(locale), {
     day: "numeric",
     month: "long",
     timeZone: "Asia/Almaty",
   }).format(new Date(Date.UTC(year, (month || 1) - 1, day || 1, 5)));
 }
 
-export function pluralize(n: number, one: string, few: string, many: string): string {
-  const abs = Math.abs(Math.trunc(n));
-  const mod100 = abs % 100;
-  const mod10 = abs % 10;
-  if (mod100 >= 11 && mod100 <= 19) return many;
-  if (mod10 === 1) return one;
-  if (mod10 >= 2 && mod10 <= 4) return few;
-  return many;
+export function pluralize(
+  n: number,
+  one: string,
+  few: string,
+  many: string,
+  locale: Locale = "ru",
+  kkWord?: string,
+  enPair?: [string, string],
+): string {
+  return pluralizeLocale(locale, n, {
+    ru: [one, few, many],
+    kk: kkWord ?? many,
+    en: enPair ?? [one, many],
+  });
 }
 
-export function safeName(name?: string | null, fallbackId?: string | number | null): string {
-  return sanitizeDisplayName(name, null, fallbackId);
+export function safeName(name?: string | null, fallbackId?: string | number | null, locale: Locale = "ru"): string {
+  return sanitizeDisplayName(name, null, fallbackId, locale);
 }
 
 export function todayAlmaty(): string {
@@ -44,7 +51,17 @@ export function giftDefault(): string {
   return todayAlmaty() <= end ? end : `${year + 1}-12-31`;
 }
 
-export function statusLabel(status: string): string {
+export function statusLabel(status: string, locale: Locale = "ru"): string {
+  if (locale === "kk") {
+    if (status === "drawn") return "Жеребе өтті";
+    if (status === "revealed") return "Жұптар ашылды";
+    return "Жиналу жүріп жатыр";
+  }
+  if (locale === "en") {
+    if (status === "drawn") return "Drawn";
+    if (status === "revealed") return "Revealed";
+    return "Gathering";
+  }
   if (status === "drawn") return "Жеребьёвка прошла";
   if (status === "revealed") return "Пары раскрыты";
   return "Идёт набор";

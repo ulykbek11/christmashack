@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-route
 import { api } from "./lib/api";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { PENDING_JOIN, readStartParam } from "./lib/format";
+import { I18nProvider } from "./lib/i18n";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 import { SetupScreen, Snow, Splash, ToastProvider } from "./components/ui";
 import { ChatPage } from "./pages/Chat";
@@ -35,13 +36,14 @@ function InviteCatcher() {
     if (sessionStorage.getItem("santa.consumedStart") === code) return;
     ran.current = true;
     sessionStorage.setItem("santa.consumedStart", code);
-    supabase.rpc("join_group", { p_code: code }).then(({ data, error }) => {
-      if (!error && data) {
+    api<{ groupId: string }>("/api/groups/global/draw", { action: "join_group", code })
+      .then((res) => {
         localStorage.removeItem(PENDING_JOIN);
-        api("/api/notify/message", { kind: "joined", groupId: data }).catch(() => undefined);
-        navigate(`/g/${data}`, { replace: true });
-      }
-    });
+        navigate(`/g/${res.groupId}`, { replace: true });
+      })
+      .catch(() => {
+        // Group may already be drawn or user can review on home
+      });
   }, [booting, session, navigate]);
 
   return null;
@@ -73,14 +75,24 @@ function Shell() {
 }
 
 export default function App() {
-  if (!supabaseConfigured) return <SetupScreen />;
+  if (!supabaseConfigured) {
+    return (
+      <AuthProvider>
+        <I18nProvider>
+          <SetupScreen />
+        </I18nProvider>
+      </AuthProvider>
+    );
+  }
   return (
     <AuthProvider>
-      <ToastProvider>
-        <BrowserRouter>
-          <Shell />
-        </BrowserRouter>
-      </ToastProvider>
+      <I18nProvider>
+        <ToastProvider>
+          <BrowserRouter>
+            <Shell />
+          </BrowserRouter>
+        </ToastProvider>
+      </I18nProvider>
     </AuthProvider>
   );
 }

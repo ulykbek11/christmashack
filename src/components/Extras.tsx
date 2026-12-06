@@ -1,26 +1,33 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatKzt } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { useToast } from "./ui";
 
 type ShopLinks = { kaspi: string; ozon: string; wb: string };
 type Idea = { title: string; why: string; approxKzt: number; links?: ShopLinks };
-type Preview = { title: string | null; image: string | null; priceKzt: number | null; note: string };
+type Preview = { title: string | null; image: string | null; priceKzt: number | null; blocked?: boolean; note: string };
 
-export function useLinkPreview(url: string, enabled: boolean): { preview: Preview | null; loading: boolean } {
+export function useLinkPreview(
+  url: string,
+  enabled: boolean,
+): { preview: Preview | null; loading: boolean; error: string | null } {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const trimmed = url.trim();
     if (!enabled || !/^https:\/\/.+\..+/i.test(trimmed)) {
       setPreview(null);
       setLoading(false);
+      setError(null);
       return;
     }
     let cancel = false;
     setLoading(true);
+    setError(null);
     const timer = window.setTimeout(() => {
       api<Preview>("/api/wishlist/preview", { url: trimmed })
         .then((result) => {
@@ -29,9 +36,10 @@ export function useLinkPreview(url: string, enabled: boolean): { preview: Previe
             setLoading(false);
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!cancel) {
             setPreview(null);
+            setError(err instanceof Error ? err.message : "Не удалось загрузить данные по ссылке");
             setLoading(false);
           }
         });
@@ -42,10 +50,11 @@ export function useLinkPreview(url: string, enabled: boolean): { preview: Previe
     };
   }, [url, enabled]);
 
-  return { preview, loading };
+  return { preview, loading, error };
 }
 
 export function GiftHints({ groupId, budget }: { groupId: string; budget: number }) {
+  const { locale, t } = useI18n();
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [source, setSource] = useState<"ai" | "wishlist" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +68,7 @@ export function GiftHints({ groupId, budget }: { groupId: string; budget: number
       setIdeas(result.ideas);
       setSource(result.source);
     } catch (hintError) {
-      setError(hintError instanceof Error ? hintError.message : "Идеи не собрались");
+      setError(hintError instanceof Error ? hintError.message : t.hintsError);
     } finally {
       setBusy(false);
     }
@@ -68,20 +77,20 @@ export function GiftHints({ groupId, budget }: { groupId: string; budget: number
   return (
     <details className="details-box">
       <summary>
-        <span>3 идеи подарка до {formatKzt(budget)}</span>
+        <span>{t.hintsTitle(formatKzt(budget, locale))}</span>
       </summary>
       <div style={{ marginTop: 10 }}>
         <button type="button" className="btn btn-pine" disabled={busy} onClick={load}>
-          {busy ? "Подбираем идеи…" : ideas ? "Обновить идеи" : "Показать 3 идеи"}
+          {busy ? t.hintsLoading : ideas ? t.hintsRefresh : t.hintsShow}
         </button>
-        {source === "wishlist" ? <p className="muted">Идеи собраны по вишлисту получателя.</p> : null}
+        {source === "wishlist" ? <p className="muted">{t.hintsFromWishlist}</p> : null}
         {error ? <p className="banner">{error}</p> : null}
         {ideas?.map((idea) => (
           <div key={idea.title} className="wish-card">
             <div style={{ flex: 1 }}>
               <div className="between">
                 <strong>{idea.title}</strong>
-                <span className="wish-tag price">~{formatKzt(idea.approxKzt)}</span>
+                <span className="wish-tag price">~{formatKzt(idea.approxKzt, locale)}</span>
               </div>
               <div className="muted">{idea.why}</div>
               {idea.links ? (
@@ -106,6 +115,7 @@ export function GiftHints({ groupId, budget }: { groupId: string; budget: number
 }
 
 export function ElfAsk({ assignmentId, onSent }: { assignmentId: string; onSent?: () => void }) {
+  const { t } = useI18n();
   const toast = useToast();
   const [question, setQuestion] = useState("");
   const [sent, setSent] = useState(false);
@@ -121,10 +131,10 @@ export function ElfAsk({ assignmentId, onSent }: { assignmentId: string; onSent?
       await api("/api/elf/ask", { assignmentId, question });
       setQuestion("");
       setSent(true);
-      toast("Эльф отправил вопрос");
+      toast(t.elfSentToast);
       onSent?.();
     } catch (askError) {
-      setError(askError instanceof Error ? askError.message : "Не удалось отправить");
+      setError(askError instanceof Error ? askError.message : t.hintsError);
     } finally {
       setBusy(false);
     }
@@ -133,18 +143,18 @@ export function ElfAsk({ assignmentId, onSent }: { assignmentId: string; onSent?
   return (
     <details className="details-box">
       <summary>
-        <span>Спросить анонимно через Эльфа</span>
+        <span>{t.elfAskSummary}</span>
       </summary>
       <form onSubmit={submit} style={{ marginTop: 8 }}>
-        <p className="muted">Бот спросит получателя без вашего имени, а вопрос и ответ появятся в анонимном чате.</p>
+        <p className="muted">{t.elfAskDesc}</p>
         <label className="field">
-          <span>Вопрос</span>
-          <input value={question} maxLength={300} onChange={(event) => setQuestion(event.target.value)} placeholder="Например: какой размер или цвет?" />
+          <span>{t.questionLabel}</span>
+          <input value={question} maxLength={300} onChange={(event) => setQuestion(event.target.value)} placeholder={t.questionPlaceholder} />
         </label>
         <button className="btn btn-pine" style={{ marginTop: 8 }} type="submit" disabled={busy || question.trim().length < 2}>
-          {busy ? "Отправляем…" : "Отправить вопрос"}
+          {busy ? t.sending : t.sendQuestionBtn}
         </button>
-        {sent ? <p className="ok">Эльф отправил вопрос получателю. Он также виден в анонимном чате.</p> : null}
+        {sent ? <p className="ok">{t.elfSentNote}</p> : null}
         {error ? <p className="banner">{error}</p> : null}
       </form>
     </details>
@@ -152,6 +162,7 @@ export function ElfAsk({ assignmentId, onSent }: { assignmentId: string; onSent?
 }
 
 export function ElfInbox({ assignmentId }: { assignmentId: string }) {
+  const { t } = useI18n();
   const toast = useToast();
   const [rows, setRows] = useState<{ id: string; question: string }[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -163,14 +174,14 @@ export function ElfInbox({ assignmentId }: { assignmentId: string }) {
   }
 
   useEffect(() => {
-    load();
+    void load();
   }, [assignmentId]);
 
   if (!rows.length) return null;
 
   return (
     <div className="details-box">
-      <strong>Вопрос от вашего Санты</strong>
+      <strong>{t.elfQuestionHeader}</strong>
       {rows.map((row) => (
         <form
           key={row.id}
@@ -179,7 +190,7 @@ export function ElfInbox({ assignmentId }: { assignmentId: string }) {
             event.preventDefault();
             if (!drafts[row.id]?.trim()) return;
             await api("/api/elf/answer", { questionId: row.id, answer: drafts[row.id] || "" });
-            toast("Ответ отправлен Санте");
+            toast(t.answerSentToast);
             await load();
           }}
         >
@@ -188,11 +199,11 @@ export function ElfInbox({ assignmentId }: { assignmentId: string }) {
             <input
               value={drafts[row.id] || ""}
               onChange={(event) => setDrafts((prev) => ({ ...prev, [row.id]: event.target.value }))}
-              placeholder="Ваш ответ…"
+              placeholder={t.yourAnswerPlaceholder}
             />
           </div>
           <button className="btn btn-pine" style={{ marginTop: 8 }} type="submit">
-            Ответить Санте
+            {t.answerSantaBtn}
           </button>
         </form>
       ))}
@@ -210,25 +221,28 @@ async function compressImageToDataUrl(file: File): Promise<string> {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Не удалось обработать фото");
+  if (!ctx) throw new Error("Canvas unavailable");
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
 export function ThanksNote({
+  groupId,
   assignmentId,
   text,
   onTextChange,
   photoUrl,
   onPhotoUploaded,
 }: {
+  groupId: string;
   assignmentId: string;
   text: string;
   onTextChange: (next: string) => void;
   photoUrl: string | null;
   onPhotoUploaded: (url: string) => void;
 }) {
+  const { t } = useI18n();
   const toast = useToast();
   const [saved, setSaved] = useState(false);
   const [busyText, setBusyText] = useState(false);
@@ -245,7 +259,7 @@ export function ThanksNote({
     if (rpcError) setError(rpcError.message);
     else {
       setSaved(true);
-      toast("Записка сохранена");
+      toast(t.thanksSavedToast);
     }
   }
 
@@ -256,15 +270,15 @@ export function ThanksNote({
     setError(null);
     try {
       const dataUrl = await compressImageToDataUrl(file);
-      const res = await api<{ ok: true; url: string }>("/api/notify/message", {
-        kind: "thanks_photo",
+      const res = await api<{ ok: true; url: string }>(`/api/groups/${groupId}/draw`, {
+        action: "thanks_photo",
         assignmentId,
         dataUrl,
       });
       onPhotoUploaded(res.url);
-      toast("Фото подарка загружено");
+      toast(t.photoUploadedToast);
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : "Не удалось загрузить фото");
+      setError(uploadError instanceof Error ? uploadError.message : t.hintsError);
     } finally {
       setBusyPhoto(false);
       event.target.value = "";
@@ -275,7 +289,7 @@ export function ThanksNote({
     <div style={{ marginTop: 14 }}>
       <form onSubmit={submit}>
         <label className="field">
-          <span>Записка с благодарностью (попадёт в Wrapped)</span>
+          <span>{t.thanksLabel}</span>
           <textarea
             maxLength={500}
             value={text}
@@ -283,25 +297,25 @@ export function ThanksNote({
               setSaved(false);
               onTextChange(event.target.value);
             }}
-            placeholder="Спасибо за подарок…"
+            placeholder={t.thanksPlaceholder}
           />
         </label>
         <button className="btn btn-ghost" style={{ marginTop: 8 }} type="submit" disabled={busyText}>
-          {busyText ? "Сохраняем…" : "Сохранить записку"}
+          {busyText ? t.saving : t.saveThanksBtn}
         </button>
-        {saved ? <p className="ok">Записка сохранена и попадёт в Wrapped.</p> : null}
+        {saved ? <p className="ok">{t.thanksSavedNote}</p> : null}
       </form>
 
       <div className="field" style={{ marginTop: 12 }}>
-        <span>Фото подарка (необязательно, попадёт в Wrapped)</span>
+        <span>{t.giftPhotoLabel}</span>
         <label className="btn btn-ghost" style={{ cursor: "pointer" }}>
-          {busyPhoto ? "Загружаем фото…" : photoUrl ? "Заменить фото подарка" : "Прикрепить фото подарка"}
-          <input type="file" accept="image/*" onChange={handleFile} hidden disabled={busyPhoto} />
+          {busyPhoto ? t.uploadingPhoto : photoUrl ? t.replacePhoto : t.attachPhoto}
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFile} hidden disabled={busyPhoto} />
         </label>
         {photoUrl ? (
           <img
             src={photoUrl}
-            alt="Фото подарка"
+            alt={t.photoAlt}
             style={{ width: "100%", maxHeight: 180, objectFit: "cover", borderRadius: 12, marginTop: 8 }}
           />
         ) : null}

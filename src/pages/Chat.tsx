@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { safeName } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { supabase, withRetry } from "../lib/supabase";
 import { IconSend, Top } from "../components/ui";
 
@@ -24,6 +25,7 @@ type ChatMessage = {
 
 export function ChatPage() {
   const { id = "", assignmentId = "" } = useParams();
+  const { locale, t } = useI18n();
   const [context, setContext] = useState<ChatContext | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
@@ -42,10 +44,10 @@ export function ChatPage() {
       const parsed = ctx as ChatContext;
       setContext({
         ...parsed,
-        title: parsed.role === "giver" ? safeName(parsed.title) : parsed.title,
+        title: parsed.role === "giver" ? safeName(parsed.title, assignmentId, locale) : t.secretSanta,
       });
     }
-  }, [assignmentId]);
+  }, [assignmentId, locale, t.secretSanta]);
 
   const loadMessages = useCallback(async () => {
     if (!supabase || inFlight.current) return;
@@ -111,46 +113,46 @@ export function ChatPage() {
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!supabase || !text.trim()) return;
+    if (!text.trim()) return;
     const body = text.trim();
     setText("");
     setError(null);
-    const { data, error: sendError } = await withRetry(() =>
-      supabase!.rpc("send_message", { p_assignment_id: assignmentId, p_body: body }),
-    );
-    if (sendError) {
-      setError(sendError.message);
+    try {
+      await api(`/api/groups/${id}/draw`, {
+        action: "send_message",
+        assignmentId,
+        body,
+      });
+      await loadMessages();
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : t.hintsError);
       setText(body);
-      return;
     }
-    const messageId = (data as { id?: string } | null)?.id;
-    if (messageId) api("/api/notify/message", { messageId }).catch(() => undefined);
-    await loadMessages();
   }
 
   return (
     <main className="chat-shell">
-      <Top title={context?.title || "Анонимный чат"} back />
+      <Top title={context?.title || t.anonChat} back />
 
       <div className="card-soft" style={{ padding: "12px 14px", marginBottom: 8 }}>
         <div className="between">
           <span className="eyebrow">
-            {context?.role === "recipient" ? "Санта пишет анонимно" : "Вы пишете анонимно"}
+            {context?.role === "recipient" ? t.santaWritesAnon : t.youWriteAnon}
           </span>
           <Link to={`/g/${id}`} className="linkish" style={{ padding: 0 }}>
-            В группу
+            {t.toGroup}
           </Link>
         </div>
         <p className="muted-light" style={{ marginTop: 4 }}>
-          {context?.subtitle || "Имя дарителя скрыто — даже организатор не видит переписку."}
+          {context?.role === "recipient" ? t.anonSubtitleRecipient : t.anonSubtitleGiver}
         </p>
       </div>
 
       {reconnecting ? (
         <div className="banner">
-          <span>Связь с сервером нестабильна.</span>{" "}
+          <span>{t.unstableConn}</span>{" "}
           <button type="button" className="linkish" style={{ padding: 0 }} onClick={() => void loadMessages()}>
-            Обновить
+            {t.refresh}
           </button>
         </div>
       ) : null}
@@ -163,7 +165,7 @@ export function ChatPage() {
           if (message.kind === "elf") {
             return (
               <div key={message.id} className="card-soft" style={{ marginTop: 8, padding: "10px 12px" }}>
-                <span className="eyebrow">Эльф-разведчик</span>
+                <span className="eyebrow">{t.elfScout}</span>
                 <p style={{ margin: "4px 0 0", fontSize: 14 }}>{message.body}</p>
               </div>
             );
@@ -172,7 +174,7 @@ export function ChatPage() {
             <div key={message.id} className={mine ? "bubble-wrap mine" : "bubble-wrap"}>
               <div className="bubble">
                 <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.72, marginBottom: 2 }}>
-                  {mine ? "Вы" : context?.role === "giver" ? context.title : "Тайный Санта"}
+                  {mine ? t.you : context?.role === "giver" ? context.title : t.secretSanta}
                 </div>
                 {message.body}
               </div>
@@ -181,15 +183,15 @@ export function ChatPage() {
         })}
         {messages.length === 0 ? (
           <div className="center-screen" style={{ minHeight: "36dvh" }}>
-            <p className="muted-light">Пока тихо. Напишите первым — например, уточните цвет, размер или удобный адрес доставки.</p>
+            <p className="muted-light">{t.chatEmpty}</p>
           </div>
         ) : null}
         <div ref={bottom} />
       </div>
 
       <form className="chat-dock" onSubmit={send}>
-        <input value={text} onChange={(event) => setText(event.target.value)} placeholder="Написать сообщение…" maxLength={1000} />
-        <button className="btn btn-gold" type="submit" aria-label="Отправить">
+        <input value={text} onChange={(event) => setText(event.target.value)} placeholder={t.chatPlaceholder} maxLength={1000} />
+        <button className="btn btn-gold" type="submit" aria-label={t.sendAria}>
           <IconSend />
         </button>
       </form>

@@ -2,11 +2,13 @@ import { FormEvent, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { PENDING_JOIN } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { Gift3D, GiftDivider, IconMail, IconPerson, IconPhone, SantaPeek, Splash } from "../components/ui";
 
 export function LoginPage() {
   const { session, booting, authError } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -44,7 +46,7 @@ export function LoginPage() {
     setError(null);
     const { error: otpError } = await supabase.auth.signInWithOtp({ phone: phone.trim() });
     setBusy(false);
-    if (otpError) setError("Не удалось отправить код.");
+    if (otpError) setError(t.phoneSendErr);
     else setSent(true);
   }
 
@@ -71,15 +73,15 @@ export function LoginPage() {
           <GiftDivider />
 
           <h1 className="display" style={{ fontSize: 36, margin: "4px 0 8px", textAlign: "center" }}>
-            Тайный Санта
+            {t.appTitle}
           </h1>
           <p className="muted" style={{ textAlign: "center", margin: 0 }}>
-            Каждый дарит одному. Свою пару видите только вы — даже организатор не знает чужих пар.
+            {t.loginSubtitle}
           </p>
 
           {inTelegram ? (
             <div className="ok" style={{ textAlign: "center", marginTop: 14 }}>
-              {authError || "Входим через Telegram…"}
+              {authError || t.loggingInTelegram}
             </div>
           ) : null}
 
@@ -88,7 +90,7 @@ export function LoginPage() {
           <div className="subpanel">
             <div className="row" style={{ gap: 8, fontWeight: 600, fontSize: 14 }}>
               <IconPerson />
-              <span>Вход через браузер</span>
+              <span>{t.browserLogin}</span>
             </div>
 
             <div className="seg">
@@ -98,7 +100,7 @@ export function LoginPage() {
                 onClick={() => { setMode("email"); setSent(false); }}
               >
                 <IconMail />
-                Почта
+                {t.emailTab}
               </button>
               <button
                 type="button"
@@ -106,14 +108,14 @@ export function LoginPage() {
                 onClick={() => { setMode("phone"); setSent(false); }}
               >
                 <IconPhone />
-                Телефон (SMS)
+                {t.phoneTab}
               </button>
             </div>
 
             {mode === "email" ? (
               <form onSubmit={sendEmail}>
                 <label className="field">
-                  <span><IconMail /> Эл. почта</span>
+                  <span><IconMail /> {t.emailLabel}</span>
                   <input
                     type="email"
                     required
@@ -125,25 +127,25 @@ export function LoginPage() {
                 </label>
                 <button className="btn btn-gold" style={{ marginTop: 16 }} disabled={busy} type="submit">
                   <Gift3D size={20} />
-                  {busy ? "Отправляем…" : "Получить ссылку для входа →"}
+                  {busy ? t.sending : t.sendEmailBtn}
                 </button>
-                {sent ? <p className="ok">Письмо отправлено. Откройте ссылку из письма.</p> : null}
+                {sent ? <p className="ok">{t.emailSent}</p> : null}
               </form>
             ) : (
               <form onSubmit={sent ? confirmPhone : sendPhone}>
                 <label className="field">
-                  <span><IconPhone /> Телефон</span>
+                  <span><IconPhone /> {t.phoneLabel}</span>
                   <input required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+77001234567" />
                 </label>
                 {sent ? (
                   <label className="field">
-                    <span>Код из SMS</span>
+                    <span>{t.smsCodeLabel}</span>
                     <input required value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" />
                   </label>
                 ) : null}
                 <button className="btn btn-gold" style={{ marginTop: 16 }} disabled={busy} type="submit">
                   <Gift3D size={20} />
-                  {sent ? "Войти →" : "Прислать код →"}
+                  {sent ? t.loginBtn : t.sendCodeBtn}
                 </button>
               </form>
             )}

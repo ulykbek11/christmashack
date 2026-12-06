@@ -3,15 +3,17 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { safeName } from "../lib/format";
+import { normalizeLocale, useI18n, type Locale } from "../lib/i18n";
 import { supabase } from "../lib/supabase";
 import { Avatar, Top, useToast } from "../components/ui";
 
 export function ProfilePage() {
   const { session, profile, refreshProfile, signOut } = useAuth();
+  const { locale, setLocaleOverride, t } = useI18n();
   const navigate = useNavigate();
   const toast = useToast();
-  const [name, setName] = useState(profile ? safeName(profile.display_name, session?.user.id) : "");
-  const [locale, setLocale] = useState(profile?.locale || "ru");
+  const [name, setName] = useState(profile ? safeName(profile.display_name, session?.user.id, locale) : "");
+  const [loc, setLoc] = useState<Locale>(normalizeLocale(profile?.locale || locale));
   const [phrase, setPhrase] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,10 +22,24 @@ export function ProfilePage() {
 
   useEffect(() => {
     if (profile) {
-      setName(safeName(profile.display_name, session?.user.id));
-      setLocale(profile.locale || "ru");
+      const nextLoc = normalizeLocale(profile.locale);
+      setName(safeName(profile.display_name, session?.user.id, nextLoc));
+      setLoc(nextLoc);
     }
   }, [profile, session?.user.id]);
+
+  async function switchLocale(nextRaw: string) {
+    const next = normalizeLocale(nextRaw);
+    setLoc(next);
+    setLocaleOverride(next);
+    if (!supabase || !session) return;
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({ locale: next })
+      .eq("id", session.user.id);
+    if (updateError) setError(updateError.message);
+    else await refreshProfile();
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -32,13 +48,14 @@ export function ProfilePage() {
     setError(null);
     const { error: updateError } = await supabase
       .from("profiles")
-      .update({ display_name: name.trim(), locale })
+      .update({ display_name: name.trim(), locale: loc })
       .eq("id", session.user.id);
     setBusy(false);
     if (updateError) setError(updateError.message);
     else {
+      setLocaleOverride(loc);
       await refreshProfile();
-      toast("Профиль сохранён");
+      toast(t.profileSaved);
     }
   }
 
@@ -50,16 +67,17 @@ export function ProfilePage() {
       await signOut();
       navigate("/login", { replace: true });
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Не удалось удалить");
+      setError(deleteError instanceof Error ? deleteError.message : t.deleteErr);
       setBusy(false);
     }
   }
 
-  const display = profile ? safeName(profile.display_name, session?.user.id) : "Участник";
+  const display = profile ? safeName(profile.display_name, session?.user.id, locale) : t.participant;
+  const confirmOk = phrase.trim().toUpperCase() === t.deleteConfirmWord || phrase.trim().toUpperCase() === "УДАЛИТЬ";
 
   return (
     <main className="screen">
-      <Top title="Профиль" back />
+      <Top title={t.profile} back />
 
       <div className="card" style={{ marginTop: 8 }}>
         <div className="row" style={{ gap: 14 }}>
@@ -67,26 +85,26 @@ export function ProfilePage() {
           <div>
             <h1 className="display" style={{ fontSize: 26, margin: 0 }}>{display}</h1>
             <p className="muted" style={{ margin: "2px 0 0" }}>
-              {telegram ? "Аккаунт Telegram" : email}
+              {telegram ? t.telegramAccount : email}
             </p>
           </div>
         </div>
 
         <form onSubmit={save} className="subpanel">
           <label className="field" style={{ marginTop: 0 }}>
-            <span>Имя для других участников</span>
+            <span>{t.nameForOthers}</span>
             <input required minLength={1} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
           </label>
           <label className="field">
-            <span>Язык уведомлений</span>
-            <select value={locale} onChange={(event) => setLocale(event.target.value)}>
+            <span>{t.languageLabel}</span>
+            <select value={loc} onChange={(event) => void switchLocale(event.target.value)}>
               <option value="ru">Русский</option>
               <option value="kk">Қазақша</option>
               <option value="en">English</option>
             </select>
           </label>
           <button className="btn btn-pine" style={{ marginTop: 12 }} disabled={busy} type="submit">
-            Сохранить
+            {t.save}
           </button>
         </form>
 
@@ -99,21 +117,19 @@ export function ProfilePage() {
             navigate("/login", { replace: true });
           }}
         >
-          Выйти из аккаунта
+          {t.signOut}
         </button>
       </div>
 
       <div className="card" style={{ marginTop: 12 }}>
-        <strong style={{ color: "var(--danger)" }}>Удалить аккаунт</strong>
-        <p className="muted">
-          До жеребьёвки аккаунт удаляется полностью. Если вы уже участвуете в активной или завершённой игре, имя и контакты обезличиваются («Удалённый участник»), чтобы не нарушить пары.
-        </p>
+        <strong style={{ color: "var(--danger)" }}>{t.deleteAccountTitle}</strong>
+        <p className="muted">{t.deleteAccountDesc}</p>
         <label className="field">
-          <span>Введите слово УДАЛИТЬ для подтверждения</span>
-          <input value={phrase} onChange={(event) => setPhrase(event.target.value)} placeholder="УДАЛИТЬ" />
+          <span>{t.deleteConfirmLabel}</span>
+          <input value={phrase} onChange={(event) => setPhrase(event.target.value)} placeholder={t.deleteConfirmWord} />
         </label>
-        <button type="button" className="btn btn-danger" style={{ marginTop: 12 }} disabled={busy || phrase !== "УДАЛИТЬ"} onClick={remove}>
-          Удалить навсегда
+        <button type="button" className="btn btn-danger" style={{ marginTop: 12 }} disabled={busy || !confirmOk} onClick={remove}>
+          {t.deleteForever}
         </button>
       </div>
 

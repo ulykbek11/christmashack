@@ -1,9 +1,19 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canonicalDrawInput, drawResponseForActor, drawSecretSanta, seededRng } from "../shared/draw.js";
 import { sanitizeDisplayName } from "../shared/telegram.js";
+import { todayAlmaty } from "./dates.js";
 import { httpError } from "./http.js";
-import { notifyDraw } from "./notify.js";
+import { resolveUserLocale, type Locale } from "./i18n.js";
+import {
+  notifyAssignmentStatus,
+  notifyDraw,
+  notifyJoinedGroup,
+  notifyNewMessage,
+  resolveGroupNames,
+} from "./notify.js";
+import { resolveGiftPhotoUrl } from "./storage.js";
+import { createHash } from "node:crypto";
 
 type GroupRow = {
   id: string;
@@ -11,10 +21,13 @@ type GroupRow = {
   budget_kzt: number;
   gift_date: string;
   revealed_at: string | null;
+  early_reveal: boolean;
   organizer_id: string;
   status: string;
   telegram_chat_id: string | null;
   share_token: string | null;
+  is_demo: boolean;
+  fair_commit: string | null;
 };
 
 export type ExclusionSeal = { a: string; b: string; respected: boolean | null };
@@ -38,7 +51,13 @@ export type FairPayload = {
 };
 
 export type StoryPayload = {
-  group: { name: string; budget_kzt: number; gift_date: string; revealed_at: string | null };
+  group: {
+    name: string;
+    budget_kzt: number;
+    gift_date: string;
+    revealed_at: string | null;
+    early_reveal: boolean;
+  };
   stats: { members: number; bought: number; received: number; messages: number; wishes: number };
   pairs: {
     giver: string;
@@ -53,40 +72,53 @@ function sha256Hex(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-async function ensureFairCommitment(
+async function readFairCommitment(
   db: SupabaseClient,
   groupId: string,
-): Promise<{ commitmentHash: string; seed: string }> {
-  const { data: rows } = await db
-    .from("notification_log")
-    .select("kind")
+  includeSeed: boolean,
+  createIfMissingPreDraw = false,
+): Promise<{ commitmentHash: string; seed: string | null }> {
+  const { data: fairness } = await db
+    .from("group_fairness")
+    .select("fair_commit, fair_seed")
     .eq("group_id", groupId)
-    .is("user_id", null)
-    .or("kind.like.fair_commit:%,kind.like.fair_seed:%");
+    .maybeSingle();
 
-  const commitRow = (rows ?? []).find((r) => String(r.kind).startsWith("fair_commit:"));
-  const seedRow = (rows ?? []).find((r) => String(r.kind).startsWith("fair_seed:"));
-
-  if (commitRow && seedRow) {
+  if (fairness?.fair_commit) {
     return {
-      commitmentHash: String(commitRow.kind).slice("fair_commit:".length),
-      seed: String(seedRow.kind).slice("fair_seed:".length),
+      commitmentHash: fairness.fair_commit as string,
+      seed: includeSeed ? (fairness.fair_seed as string) : null,
     };
   }
 
-  const seed = randomBytes(16).toString("hex");
-  const commitmentHash = sha256Hex(seed);
-  await db.from("notification_log").insert([
-    { group_id: groupId, user_id: null, kind: `fair_commit:${commitmentHash}` },
-    { group_id: groupId, user_id: null, kind: `fair_seed:${seed}` },
-  ]);
-  return { commitmentHash, seed };
+  const { data: group } = await db
+    .from("groups")
+    .select("fair_commit, status")
+    .eq("id", groupId)
+    .maybeSingle();
+
+  if (group?.fair_commit && !includeSeed && !createIfMissingPreDraw) {
+    return { commitmentHash: group.fair_commit as string, seed: null };
+  }
+
+  if (createIfMissingPreDraw || group?.status === "gathering") {
+    const seed = randomBytes(16).toString("hex");
+    const commitmentHash = sha256Hex(seed);
+    await db
+      .from("group_fairness")
+      .upsert({ group_id: groupId, fair_seed: seed, fair_commit: commitmentHash }, { onConflict: "group_id" });
+    await db.from("groups").update({ fair_commit: commitmentHash }).eq("id", groupId);
+    return { commitmentHash, seed: includeSeed ? seed : null };
+  }
+
+  throw httpError(500, "Отсутствует seed жеребьёвки");
 }
 
 async function actorRecipient(
   db: SupabaseClient,
   groupId: string,
   actorId: string,
+  locale: Locale,
 ): Promise<DrawPayload["recipient"]> {
   const { data: assignment } = await db
     .from("assignments")
@@ -95,30 +127,26 @@ async function actorRecipient(
     .eq("giver_id", actorId)
     .maybeSingle();
   if (!assignment?.recipient_id) return null;
-  const { data: profile } = await db
-    .from("profiles")
-    .select("id, display_name, avatar_url")
-    .eq("id", assignment.recipient_id)
-    .maybeSingle();
+
+  const [names, profileRes] = await Promise.all([
+    resolveGroupNames(db, groupId, locale),
+    db.from("profiles").select("id, display_name, avatar_url").eq("id", assignment.recipient_id).maybeSingle(),
+  ]);
+
   return {
     id: assignment.recipient_id as string,
-    display_name: sanitizeDisplayName(profile?.display_name as string | null, null, assignment.recipient_id as string),
-    avatar_url: (profile?.avatar_url as string | null) ?? null,
+    display_name:
+      names.get(assignment.recipient_id as string) ||
+      sanitizeDisplayName(profileRes.data?.display_name as string | null, null, assignment.recipient_id as string, locale),
+    avatar_url: (profileRes.data?.avatar_url as string | null) ?? null,
   };
 }
 
-async function seals(db: SupabaseClient, groupId: string, status: string): Promise<ExclusionSeal[]> {
+async function seals(db: SupabaseClient, groupId: string, status: string, locale: Locale): Promise<ExclusionSeal[]> {
   const { data: exclusions } = await db.from("exclusions").select("user_a, user_b").eq("group_id", groupId);
   const rows = exclusions ?? [];
   if (!rows.length) return [];
-  const ids = [...new Set(rows.flatMap((row) => [row.user_a as string, row.user_b as string]))];
-  const { data: profiles } = await db.from("profiles").select("id, display_name").in("id", ids);
-  const names = new Map(
-    (profiles ?? []).map((row) => [
-      row.id as string,
-      sanitizeDisplayName(row.display_name as string | null, null, row.id as string),
-    ]),
-  );
+  const names = await resolveGroupNames(db, groupId, locale);
 
   let pairs: { giver_id: string; recipient_id: string }[] = [];
   if (status !== "gathering") {
@@ -146,17 +174,20 @@ export async function performDraw(db: SupabaseClient, groupId: string, actorId: 
   const row = group as GroupRow;
   if (row.organizer_id !== actorId) throw httpError(403, "Жеребьёвку запускает организатор");
 
-  const { commitmentHash, seed } = await ensureFairCommitment(db, groupId);
+  const actorLocale = await resolveUserLocale(db, actorId);
+  const fair = await readFairCommitment(db, groupId, true, row.status === "gathering");
 
   if (row.status !== "gathering") {
     return {
       ok: true,
       already: true,
-      commitmentHash,
-      recipient: await actorRecipient(db, groupId, actorId),
-      exclusions: await seals(db, groupId, row.status),
+      commitmentHash: fair.commitmentHash,
+      recipient: await actorRecipient(db, groupId, actorId, actorLocale),
+      exclusions: await seals(db, groupId, row.status, actorLocale),
     };
   }
+
+  if (!fair.seed) throw httpError(500, "Не удалось получить seed для жеребьёвки");
 
   const { data: members, error: memberError } = await db.from("group_members").select("user_id").eq("group_id", groupId);
   if (memberError) throw httpError(500, "Не удалось прочитать участников");
@@ -172,7 +203,7 @@ export async function performDraw(db: SupabaseClient, groupId: string, actorId: 
     people,
     (exclusions ?? []).map((item) => [item.user_a as string, item.user_b as string]),
   );
-  const result = drawSecretSanta(canonical.participants, canonical.exclusions, seededRng(seed));
+  const result = drawSecretSanta(canonical.participants, canonical.exclusions, seededRng(fair.seed));
   if (!result.ok) throw httpError(409, result.message);
 
   const { error: applyError } = await db.rpc("apply_draw", {
@@ -185,29 +216,25 @@ export async function performDraw(db: SupabaseClient, groupId: string, actorId: 
       return {
         ok: true,
         already: true,
-        commitmentHash,
-        recipient: await actorRecipient(db, groupId, actorId),
-        exclusions: await seals(db, groupId, "drawn"),
+        commitmentHash: fair.commitmentHash,
+        recipient: await actorRecipient(db, groupId, actorId, actorLocale),
+        exclusions: await seals(db, groupId, "drawn", actorLocale),
       };
     }
     console.error("apply_draw", applyError.message);
     throw httpError(409, "Не удалось сохранить жеребьёвку. Обновите страницу и попробуйте ещё раз.");
   }
 
+  const groupNames = await resolveGroupNames(db, groupId, actorLocale);
+  const names: Record<string, string> = Object.fromEntries(groupNames.entries());
   const { data: profiles } = await db
     .from("profiles")
-    .select("id, display_name, avatar_url")
+    .select("id, avatar_url")
     .in(
       "id",
       result.pairs.flatMap((pair) => [pair.giver, pair.recipient]),
     );
-  const names: Record<string, string> = {};
-  const avatars = new Map<string, string | null>();
-  for (const profile of profiles ?? []) {
-    const uid = profile.id as string;
-    names[uid] = sanitizeDisplayName(profile.display_name as string | null, null, uid);
-    avatars.set(uid, (profile.avatar_url as string | null) ?? null);
-  }
+  const avatars = new Map((profiles ?? []).map((profile) => [profile.id as string, (profile.avatar_url as string | null) ?? null]));
   const mine = drawResponseForActor(actorId, result.pairs, names);
 
   try {
@@ -219,21 +246,19 @@ export async function performDraw(db: SupabaseClient, groupId: string, actorId: 
   return {
     ok: true,
     already: false,
-    commitmentHash,
+    commitmentHash: fair.commitmentHash,
     recipient: mine.recipient
       ? { ...mine.recipient, avatar_url: avatars.get(mine.recipient.id) ?? null }
       : null,
-    exclusions: result.pairs
-      ? (exclusions ?? []).map((item) => ({
-          a: names[item.user_a as string] || "Участник",
-          b: names[item.user_b as string] || "Участник",
-          respected: !result.pairs.some(
-            (pair) =>
-              (pair.giver === item.user_a && pair.recipient === item.user_b) ||
-              (pair.giver === item.user_b && pair.recipient === item.user_a),
-          ),
-        }))
-      : [],
+    exclusions: (exclusions ?? []).map((item) => ({
+      a: names[item.user_a as string] || "Участник",
+      b: names[item.user_b as string] || "Участник",
+      respected: !result.pairs.some(
+        (pair) =>
+          (pair.giver === item.user_a && pair.recipient === item.user_b) ||
+          (pair.giver === item.user_b && pair.recipient === item.user_a),
+      ),
+    })),
   };
 }
 
@@ -246,14 +271,16 @@ export async function getFairInfo(db: SupabaseClient, groupId: string, actorId: 
     .maybeSingle();
   if (!member) throw httpError(403, "Нет доступа");
 
-  const { data: group } = await db.from("groups").select("status").eq("id", groupId).maybeSingle();
+  const { data: group } = await db.from("groups").select("status, fair_commit").eq("id", groupId).maybeSingle();
   if (!group) throw httpError(404, "Группа не найдена");
 
-  const { commitmentHash, seed } = await ensureFairCommitment(db, groupId);
-  if (group.status !== "revealed") {
+  const isRevealed = group.status === "revealed";
+  const fair = await readFairCommitment(db, groupId, isRevealed, group.status === "gathering");
+
+  if (!isRevealed) {
     return {
       ok: true,
-      commitmentHash,
+      commitmentHash: fair.commitmentHash,
       seed: null,
       participants: [],
       exclusions: [],
@@ -275,8 +302,8 @@ export async function getFairInfo(db: SupabaseClient, groupId: string, actorId: 
 
   return {
     ok: true,
-    commitmentHash,
-    seed,
+    commitmentHash: fair.commitmentHash,
+    seed: fair.seed,
     participants: canonical.participants,
     exclusions: canonical.exclusions,
     pairs: (assignments ?? []).map((a) => ({
@@ -298,33 +325,177 @@ export async function getSantaMeta(
     .eq("group_id", groupId)
     .eq("recipient_id", actorId)
     .maybeSingle();
+  const signedPhoto = await resolveGiftPhotoUrl(db, (data?.thanks_photo_path as string | null) ?? null);
   return {
     thanksText: (data?.thanks_text as string | null) ?? "",
-    thanksPhoto: (data?.thanks_photo_path as string | null) ?? null,
+    thanksPhoto: signedPhoto,
   };
 }
 
-export async function revealGroupEarly(db: SupabaseClient, groupId: string, actorId: string): Promise<{ ok: true }> {
+export async function revealGroup(
+  db: SupabaseClient,
+  groupId: string,
+  actorId: string,
+  early = false,
+): Promise<{ ok: true; early_reveal: boolean }> {
   const { data: group } = await db
     .from("groups")
-    .select("id, organizer_id, status, revealed_at")
+    .select("id, organizer_id, status, gift_date, revealed_at, early_reveal, is_demo")
     .eq("id", groupId)
     .maybeSingle();
   if (!group) throw httpError(404, "Группа не найдена");
   if (group.organizer_id !== actorId) throw httpError(403, "Раскрытие запускает организатор");
   if (group.status === "gathering") throw httpError(400, "Сначала проведите жеребьёвку");
 
-  if (group.status !== "revealed") {
-    const { error } = await db
-      .from("groups")
-      .update({
-        status: "revealed",
-        revealed_at: (group.revealed_at as string | null) || new Date().toISOString(),
-      })
-      .eq("id", groupId);
-    if (error) throw httpError(500, "Не удалось раскрыть пары");
+  if (group.status === "revealed") {
+    return { ok: true, early_reveal: Boolean(group.early_reveal) };
+  }
+
+  const isBeforeGiftDate = todayAlmaty() < (group.gift_date as string);
+  if (isBeforeGiftDate && !early && !group.is_demo) {
+    throw httpError(409, "День вручения ещё не наступил. Подтвердите досрочное раскрытие.");
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await db
+    .from("groups")
+    .update({
+      status: "revealed",
+      revealed_at: (group.revealed_at as string | null) || now,
+      early_reveal: isBeforeGiftDate,
+    })
+    .eq("id", groupId);
+  if (error) throw httpError(500, "Не удалось раскрыть пары");
+
+  await db
+    .from("group_fairness")
+    .update({ revealed_at: now })
+    .eq("group_id", groupId);
+
+  return { ok: true, early_reveal: isBeforeGiftDate };
+}
+
+export const revealGroupEarly = revealGroup;
+
+export async function sendChatMessageServer(
+  db: SupabaseClient,
+  actorId: string,
+  assignmentId: string,
+  body: string,
+): Promise<{
+  id: string;
+  body: string;
+  created_at: string;
+  from_giver: boolean;
+  kind: string;
+  notified: boolean;
+}> {
+  const clean = body.trim();
+  if (clean.length < 1 || clean.length > 1000) {
+    throw httpError(400, "Сообщение должно быть от 1 до 1000 символов");
+  }
+
+  const { data: assignment } = await db
+    .from("assignments")
+    .select("id, group_id, giver_id, recipient_id")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  if (!assignment) throw httpError(404, "Чат не найден");
+  if (assignment.giver_id !== actorId && assignment.recipient_id !== actorId) {
+    throw httpError(403, "Нет доступа к этому чату");
+  }
+
+  const fromGiver = assignment.giver_id === actorId;
+  const { data: inserted, error } = await db
+    .from("messages")
+    .insert({
+      group_id: assignment.group_id,
+      assignment_id: assignment.id,
+      body: clean,
+      from_giver: fromGiver,
+      kind: "chat",
+    })
+    .select("id, body, created_at, from_giver, kind")
+    .single();
+  if (error || !inserted) throw httpError(500, "Не удалось отправить сообщение");
+
+  let notified = false;
+  try {
+    notified = await notifyNewMessage(db, inserted.id as string, actorId);
+  } catch (notifyErr) {
+    console.error("chat notify error", notifyErr instanceof Error ? notifyErr.message : "error");
+  }
+
+  return {
+    id: inserted.id as string,
+    body: inserted.body as string,
+    created_at: inserted.created_at as string,
+    from_giver: Boolean(inserted.from_giver),
+    kind: inserted.kind as string,
+    notified,
+  };
+}
+
+export async function setAssignmentStatusServer(
+  db: SupabaseClient,
+  actorId: string,
+  assignmentId: string,
+  statusKind: "bought" | "received",
+  value: boolean,
+  thanksText?: string,
+): Promise<{ ok: true }> {
+  const { data: assignment } = await db
+    .from("assignments")
+    .select("id, giver_id, recipient_id, bought_at, received_at")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  if (!assignment) throw httpError(404, "Пара не найдена");
+
+  if (statusKind === "bought") {
+    if (assignment.giver_id !== actorId) throw httpError(403, "Отметить покупку может только даритель");
+    const nextBought = value ? (assignment.bought_at as string | null) || new Date().toISOString() : null;
+    const { error } = await db.from("assignments").update({ bought_at: nextBought }).eq("id", assignmentId);
+    if (error) throw httpError(500, "Не удалось обновить статус");
+    if (value) {
+      await notifyAssignmentStatus(db, assignmentId, actorId, "bought").catch((err) => {
+        console.error("bought notify", err instanceof Error ? err.message : "error");
+      });
+    }
+    return { ok: true };
+  }
+
+  if (assignment.recipient_id !== actorId) throw httpError(403, "Отметить получение может только получатель");
+  const nextReceived = value ? (assignment.received_at as string | null) || new Date().toISOString() : null;
+  const cleanThanks = typeof thanksText === "string" ? thanksText.trim().slice(0, 500) : undefined;
+  const patch: { received_at: string | null; thanks_text?: string | null } = { received_at: nextReceived };
+  if (value && cleanThanks) patch.thanks_text = cleanThanks;
+  const { error } = await db.from("assignments").update(patch).eq("id", assignmentId);
+  if (error) throw httpError(500, "Не удалось обновить статус");
+  if (value) {
+    await notifyAssignmentStatus(db, assignmentId, actorId, "received").catch((err) => {
+      console.error("received notify", err instanceof Error ? err.message : "error");
+    });
   }
   return { ok: true };
+}
+
+export async function joinGroupServer(db: SupabaseClient, actorId: string, rawCode: string): Promise<{ groupId: string }> {
+  const clean = rawCode.trim().toUpperCase();
+  if (clean.length < 4) throw httpError(400, "Введите код приглашения");
+
+  const { data: group } = await db.from("groups").select("id, status").eq("invite_code", clean).maybeSingle();
+  if (!group) throw httpError(404, "Приглашение не найдено");
+  if (group.status !== "gathering") throw httpError(409, "Жеребьёвка уже прошла, вступить нельзя");
+
+  const { error } = await db
+    .from("group_members")
+    .upsert({ group_id: group.id, user_id: actorId, is_organizer: false }, { onConflict: "group_id,user_id", ignoreDuplicates: true });
+  if (error) throw httpError(500, "Не удалось вступить в группу");
+
+  await notifyJoinedGroup(db, group.id as string, actorId).catch((err) => {
+    console.error("joined notify", err instanceof Error ? err.message : "error");
+  });
+  return { groupId: group.id as string };
 }
 
 export async function buildStoryServer(
@@ -337,7 +508,7 @@ export async function buildStoryServer(
     if (clean.length < 8) throw httpError(404, "История не найдена");
     const { data } = await db
       .from("groups")
-      .select("id, name, budget_kzt, gift_date, revealed_at, organizer_id, status, telegram_chat_id, share_token")
+      .select("id, name, budget_kzt, gift_date, revealed_at, early_reveal, organizer_id, status, telegram_chat_id, share_token, is_demo, fair_commit")
       .eq("share_token", clean)
       .eq("status", "revealed")
       .maybeSingle();
@@ -352,7 +523,7 @@ export async function buildStoryServer(
     if (!member) throw httpError(403, "Нет доступа");
     const { data } = await db
       .from("groups")
-      .select("id, name, budget_kzt, gift_date, revealed_at, organizer_id, status, telegram_chat_id, share_token")
+      .select("id, name, budget_kzt, gift_date, revealed_at, early_reveal, organizer_id, status, telegram_chat_id, share_token, is_demo, fair_commit")
       .eq("id", opts.groupId)
       .maybeSingle();
     group = (data as GroupRow | null) ?? null;
@@ -362,58 +533,49 @@ export async function buildStoryServer(
   if (group.status !== "revealed") throw httpError(403, "История откроется после раскрытия пар");
 
   const gid = group.id;
-  const [{ count: memberCount }, { data: assignments }, { data: wishes }, { data: messages }, { data: elfs }] = await Promise.all([
-    db.from("group_members").select("user_id", { count: "exact", head: true }).eq("group_id", gid),
-    db
-      .from("assignments")
-      .select("giver_id, recipient_id, bought_at, received_at, thanks_text, thanks_photo_path")
-      .eq("group_id", gid),
-    db
-      .from("wishlist_items")
-      .select("user_id, title, image_url, is_anti, created_at")
-      .eq("group_id", gid)
-      .order("created_at"),
-    db.from("messages").select("id, kind").eq("group_id", gid),
-    db.from("elf_questions").select("id, status").eq("group_id", gid),
-  ]);
+  const actorLocale: Locale = opts.actorId ? await resolveUserLocale(db, opts.actorId) : "ru";
+
+  const [{ count: memberCount }, { data: assignments }, { data: wishes }, { data: messages }, { data: elfs }, names] =
+    await Promise.all([
+      db.from("group_members").select("user_id", { count: "exact", head: true }).eq("group_id", gid),
+      db
+        .from("assignments")
+        .select("giver_id, recipient_id, bought_at, received_at, thanks_text, thanks_photo_path")
+        .eq("group_id", gid),
+      db
+        .from("wishlist_items")
+        .select("user_id, title, image_url, is_anti, created_at")
+        .eq("group_id", gid)
+        .order("created_at"),
+      db.from("messages").select("id, kind").eq("group_id", gid),
+      db.from("elf_questions").select("id, status").eq("group_id", gid),
+      resolveGroupNames(db, gid, actorLocale),
+    ]);
 
   const assignmentRows = assignments ?? [];
-  const profileIds = [...new Set(assignmentRows.flatMap((a) => [a.giver_id as string, a.recipient_id as string]))];
-  const { data: profiles } = profileIds.length
-    ? await db.from("profiles").select("id, display_name").in("id", profileIds)
-    : { data: [] };
-  const names = new Map(
-    (profiles ?? []).map((p) => [
-      p.id as string,
-      sanitizeDisplayName(p.display_name as string | null, null, p.id as string),
-    ]),
-  );
-
   const wishList = wishes ?? [];
   const messageRows = messages ?? [];
   const elfRows = elfs ?? [];
   const hasElfMirror = messageRows.some((m) => m.kind === "elf");
-  // Count every message in chat plus any legacy elf questions created before mirroring was enabled.
-  const totalMessages = hasElfMirror
-    ? messageRows.length
-    : messageRows.length + elfRows.length;
+  const totalMessages = hasElfMirror ? messageRows.length : messageRows.length + elfRows.length;
 
-  const pairs = assignmentRows
-    .map((a) => {
+  const pairs = await Promise.all(
+    assignmentRows.map(async (a) => {
       const gidRecip = a.recipient_id as string;
       const recipWishes = wishList.filter((w) => w.user_id === gidRecip && !w.is_anti);
       const wishWithImg = wishList.find((w) => w.user_id === gidRecip && Boolean(w.image_url));
+      const signedPhoto = await resolveGiftPhotoUrl(db, (a.thanks_photo_path as string | null) ?? null);
       return {
         giver: names.get(a.giver_id as string) || "Участник",
         recipient: names.get(gidRecip) || "Участник",
         gift_title: (recipWishes[0]?.title as string | undefined) ?? null,
-        gift_image:
-          ((a.thanks_photo_path as string | null) ?? null) ||
-          ((wishWithImg?.image_url as string | undefined) ?? null),
+        gift_image: signedPhoto || ((wishWithImg?.image_url as string | undefined) ?? null),
         thanks: (a.thanks_text as string | null) ?? null,
       };
-    })
-    .sort((x, y) => x.giver.localeCompare(y.giver, "ru"));
+    }),
+  );
+
+  pairs.sort((x, y) => x.giver.localeCompare(y.giver, "ru"));
 
   return {
     group: {
@@ -421,6 +583,7 @@ export async function buildStoryServer(
       budget_kzt: group.budget_kzt,
       gift_date: group.gift_date,
       revealed_at: group.revealed_at,
+      early_reveal: Boolean(group.early_reveal),
     },
     stats: {
       members: memberCount ?? assignmentRows.length,

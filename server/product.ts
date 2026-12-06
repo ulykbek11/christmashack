@@ -1,4 +1,11 @@
-import { assertPublicHttpsUrl, marketplaceSource, parseProductHtml, parseWildberriesCard, wildberriesArticle } from "../shared/marketplace.js";
+import {
+  assertPublicHttpsUrl,
+  marketplaceSource,
+  parseProductHtml,
+  parseWildberriesCard,
+  titleFromProductSlug,
+  wildberriesArticle,
+} from "../shared/marketplace.js";
 import { toKzt, type MoneyCurrency } from "../shared/money.js";
 import { httpError } from "./http.js";
 
@@ -21,7 +28,7 @@ async function fetchPublic(raw: string, depth = 0): Promise<{ text: string; cont
     if (!location || depth >= 5) throw httpError(422, "Слишком много перенаправлений");
     return fetchPublic(new URL(location, url).toString(), depth + 1);
   }
-  if (!response.ok) throw httpError(422, "Магазин не отдал страницу.");
+  if (!response.ok) throw httpError(422, "Магазин ограничил автоматическое чтение страницы.");
   const text = (await response.text()).slice(0, 500_000);
   return { text, contentType: response.headers.get("content-type") || "", finalUrl: url.toString() };
 }
@@ -63,7 +70,7 @@ async function rubPerKzt(): Promise<{ rate: number; source: "env" | "live" | "fa
     const rate = json.rates?.KZT;
     if (typeof rate === "number" && rate > 0) return { rate, source: "live" };
   } catch {
-    // The fixed rate below keeps the form usable.
+    // Fixed fallback keeps the preview usable.
   }
   return { rate: FALLBACK_RUB, source: "fallback" };
 }
@@ -74,23 +81,12 @@ function extractOgUrl(html: string): string | null {
   return match[1].replace(/&amp;/g, "&").trim();
 }
 
-function titleFromKaspiSlug(url: URL): string | null {
-  const match = url.pathname.match(/\/shop\/p\/([a-z0-9-]+?)(?:-\d+)?\/?$/i);
-  if (!match?.[1]) return null;
-  const words = match[1]
-    .split("-")
-    .filter(Boolean)
-    .slice(0, 6);
-  if (!words.length) return null;
-  const joined = words.join(" ");
-  return joined.charAt(0).toUpperCase() + joined.slice(1);
-}
-
 export async function previewProduct(rawUrl: string): Promise<{
   title: string | null;
   image: string | null;
   priceKzt: number | null;
   source: string;
+  blocked: boolean;
   note: string;
 }> {
   let page: URL;
@@ -104,6 +100,8 @@ export async function previewProduct(rawUrl: string): Promise<{
   let image: string | null = null;
   let amount: number | null = null;
   let currency: MoneyCurrency = source === "kaspi" ? "KZT" : source === "generic" ? "UNKNOWN" : "RUB";
+  let blocked = false;
+  let resolvedPage = page;
 
   if (source === "wildberries") {
     const article = wildberriesArticle(page.toString());
@@ -132,6 +130,7 @@ export async function previewProduct(rawUrl: string): Promise<{
   if (!title || amount == null || !image) {
     try {
       const html = await fetchPublic(page.toString());
+      resolvedPage = new URL(html.finalUrl);
       if (!html.contentType.includes("json") || source !== "wildberries") {
         const parsed = parseProductHtml(html.text, html.finalUrl);
         title = title || parsed.title;
@@ -140,10 +139,11 @@ export async function previewProduct(rawUrl: string): Promise<{
           amount = parsed.amount;
           currency = parsed.currency;
         }
-        if (source === "kaspi" && amount == null) {
+        if (source === "kaspi" && (amount == null || !title)) {
           const targetUrl = extractOgUrl(html.text);
           if (targetUrl && targetUrl !== html.finalUrl) {
             try {
+              resolvedPage = new URL(targetUrl);
               const targetHtml = await fetchPublic(targetUrl);
               const full = parseProductHtml(targetHtml.text, targetHtml.finalUrl);
               title = full.title || title;
@@ -153,29 +153,40 @@ export async function previewProduct(rawUrl: string): Promise<{
                 currency = full.currency;
               }
             } catch {
-              // Keep metadata already parsed from the short link.
+              blocked = true;
             }
           }
         }
       }
     } catch {
-      // Return empty/slug preview quietly so the user can fill fields manually.
+      blocked = true;
     }
   }
 
-  if (!title && source === "kaspi") {
-    title = titleFromKaspiSlug(page);
+  if (!title && (source === "kaspi" || source === "ozon")) {
+    title = titleFromProductSlug(resolvedPage, source) || titleFromProductSlug(page, source);
   }
 
   const rate = await rubPerKzt();
   const priceKzt = amount != null ? toKzt(amount, currency, rate.rate) : null;
-  const note = !title && priceKzt == null && !image
-    ? "Магазин ограничил автозагрузку — заполните название и цену вручную."
-    : priceKzt == null
-      ? "Название подставлено — цену можно указать вручную."
-      : currency === "RUB"
-        ? `Цена пересчитана из рублей по курсу ${rate.rate.toFixed(2)}.`
-        : "Данные подтянулись со страницы товара.";
 
-  return { title, image, priceKzt, source, note };
+  let note: string;
+  if (!title && priceKzt == null && !image) {
+    note =
+      source === "kaspi"
+        ? "Kaspi.kz ограничил автоматическую загрузку (или это короткая ссылка l.kaspi.kz). Введите название товара вручную — ссылка всё равно сохранится."
+        : source === "ozon"
+          ? "Ozon ограничил автоматическую загрузку. Введите название товара вручную — ссылка всё равно сохранится."
+          : "Магазин ограничил автозагрузку — заполните название и комментарий вручную.";
+  } else if (priceKzt == null) {
+    note = blocked
+      ? "Название определено из ссылки, магазин ограничил чтение цены — при необходимости уточните вручную."
+      : "Название подставлено — цену можно указать вручную.";
+  } else if (currency === "RUB") {
+    note = `Цена пересчитана из рублей по курсу ${rate.rate.toFixed(2)}.`;
+  } else {
+    note = "Данные подтянулись со страницы товара.";
+  }
+
+  return { title, image, priceKzt, source, blocked, note };
 }

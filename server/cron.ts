@@ -1,8 +1,9 @@
 import { addDays, todayAlmaty } from "./dates.js";
 import { performDraw } from "./draw-service.js";
 import { HttpError } from "./http.js";
-import { sendTelegramMessage } from "./telegram-api.js";
+import { BOT_TEXT, resolveUserLocale } from "./i18n.js";
 import { admin } from "./supabase.js";
+import { sendTelegramMessage } from "./telegram-api.js";
 
 export async function runCron(): Promise<{ draws: number; reminders: number }> {
   const db = admin();
@@ -30,6 +31,7 @@ export async function runCron(): Promise<{ draws: number; reminders: number }> {
         kind: `draw_failed:${todayAlmaty()}`,
       });
       if (!logErr) {
+        const orgLocale = await resolveUserLocale(db, group.organizer_id as string);
         const { data: orgSecret } = await db
           .from("profile_secrets")
           .select("telegram_id")
@@ -38,7 +40,7 @@ export async function runCron(): Promise<{ draws: number; reminders: number }> {
         if (orgSecret?.telegram_id) {
           await sendTelegramMessage(
             orgSecret.telegram_id as string,
-            `Автожеребьёвка в «${group.name}» не запустилась: ${reason}\n\nОткройте приложение и проверьте состав или исключения.`,
+            BOT_TEXT[orgLocale].cronDrawFailed(group.name as string, reason),
           );
         }
       }
@@ -47,9 +49,9 @@ export async function runCron(): Promise<{ draws: number; reminders: number }> {
 
   const today = todayAlmaty();
   const targets = [
-    { date: today, kind: "gift_0d", text: "Сегодня день вручения подарков" },
-    { date: addDays(today, 1), kind: "gift_1d", text: "Завтра вручение подарков" },
-    { date: addDays(today, 3), kind: "gift_3d", text: "До вручения подарков три дня" },
+    { date: today, kind: "gift_0d", key: "cronGift0d" as const },
+    { date: addDays(today, 1), kind: "gift_1d", key: "cronGift1d" as const },
+    { date: addDays(today, 3), kind: "gift_3d", key: "cronGift3d" as const },
   ];
 
   for (const target of targets) {
@@ -67,7 +69,9 @@ export async function runCron(): Promise<{ draws: number; reminders: number }> {
           kind: target.kind,
         });
         if (error) continue;
-        await sendTelegramMessage(secret.telegram_id as string, `${target.text} в «${group.name}». Откройте Тайного Санту.`);
+        const locale = await resolveUserLocale(db, secret.user_id as string);
+        const t = BOT_TEXT[locale];
+        await sendTelegramMessage(secret.telegram_id as string, t.cronReminder(t[target.key], group.name as string));
         reminders += 1;
       }
     }

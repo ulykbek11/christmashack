@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { pluralize, safeName } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 const ToastContext = createContext<(message: string) => void>(() => undefined);
 
@@ -152,7 +153,8 @@ export function Avatar({
   size?: number;
   seed?: string;
 }) {
-  const clean = safeName(name, seed);
+  const { locale } = useI18n();
+  const clean = safeName(name, seed, locale);
   const letter = clean.replace(/^@/, "").slice(0, 1).toUpperCase() || "У";
   if (url) {
     return <img className="avatar" src={url} alt="" width={size} height={size} style={{ width: size, height: size }} />;
@@ -173,6 +175,7 @@ export function FestiveProgress({
   received: number;
   total: number;
 }) {
+  const { locale, t } = useI18n();
   const safeTotal = Math.max(1, total);
   const pct = Math.min(100, Math.round(((bought + received) / (safeTotal * 2)) * 100));
   const boughtRatio = Math.min(1, bought / safeTotal);
@@ -188,7 +191,7 @@ export function FestiveProgress({
 
   return (
     <div className="festive-progress">
-      <div className="globe-box" aria-label={`Прогресс обмена ${pct}%`}>
+      <div className="globe-box" aria-label={`${t.groupProgress} ${pct}%`}>
         <svg viewBox="0 0 120 124" width="112" height="116" aria-hidden="true">
           <defs>
             <clipPath id="globeClip">
@@ -226,15 +229,15 @@ export function FestiveProgress({
         </svg>
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}>Прогресс группы</div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>{t.groupProgress}</div>
         <p className="muted" style={{ marginTop: 4 }}>
-          Куплено: <strong>{bought}</strong> из {total} {pluralize(total, "подарка", "подарков", "подарков")} ({Math.round(boughtRatio * 100)}%)
+          {t.boughtLabel} <strong>{bought}</strong> {t.ofWord} {total} {pluralize(total, "подарка", "подарков", "подарков", locale, "сыйлық", ["gift", "gifts"])} ({Math.round(boughtRatio * 100)}%)
         </p>
         <p className="muted" style={{ marginTop: 2 }}>
-          Получено: <strong>{received}</strong> из {total} ({Math.round(receivedRatio * 100)}%)
+          {t.receivedLabel} <strong>{received}</strong> {t.ofWord} {total} ({Math.round(receivedRatio * 100)}%)
         </p>
         <p className="muted" style={{ marginTop: 6, fontSize: 12 }}>
-          Шар наполняется по мере покупок и вручения. Чужие пары скрыты.
+          {t.progressHint}
         </p>
       </div>
     </div>
@@ -243,6 +246,7 @@ export function FestiveProgress({
 
 export function Top({ title, back = false }: { title: string; back?: boolean }) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   useEffect(() => {
     const button = window.Telegram?.WebApp?.BackButton;
     if (!button) return;
@@ -262,14 +266,14 @@ export function Top({ title, back = false }: { title: string; back?: boolean }) 
   return (
     <header className="top">
       {back ? (
-        <button type="button" className="icon-btn" onClick={() => navigate(-1)} aria-label="Назад">
+        <button type="button" className="icon-btn" onClick={() => navigate(-1)} aria-label={t.back}>
           <IconBack />
         </button>
       ) : (
         <span />
       )}
       <strong>{title}</strong>
-      <Link to="/me" className="icon-btn" aria-label="Профиль">
+      <Link to="/me" className="icon-btn" aria-label={t.profile}>
         <IconPerson />
       </Link>
     </header>
@@ -277,14 +281,15 @@ export function Top({ title, back = false }: { title: string; back?: boolean }) 
 }
 
 export function Splash() {
+  const { t } = useI18n();
   return (
     <div className="center-screen">
       <div className="santa-stage" style={{ width: "100%", maxWidth: 340 }}>
         <SantaPeek />
         <div className="card" style={{ padding: "28px 20px" }}>
           <GiftDivider />
-          <p className="display" style={{ fontSize: 32, margin: "4px 0" }}>Тайный Санта</p>
-          <p className="muted">Загрузка…</p>
+          <p className="display" style={{ fontSize: 32, margin: "4px 0" }}>{t.appTitle}</p>
+          <p className="muted">{t.loading}</p>
         </div>
       </div>
     </div>
@@ -292,14 +297,15 @@ export function Splash() {
 }
 
 export function SetupScreen() {
+  const { t } = useI18n();
   return (
     <main className="screen centered">
       <div className="santa-stage">
         <SantaPeek />
         <div className="card">
           <GiftDivider />
-          <h1 className="display" style={{ fontSize: 32, margin: "6px 0", textAlign: "center" }}>Тайный Санта</h1>
-          <p className="muted" style={{ textAlign: "center" }}>Приложение ещё не подключено к Supabase.</p>
+          <h1 className="display" style={{ fontSize: 32, margin: "6px 0", textAlign: "center" }}>{t.appTitle}</h1>
+          <p className="muted" style={{ textAlign: "center" }}>{t.notConnected}</p>
         </div>
       </div>
     </main>

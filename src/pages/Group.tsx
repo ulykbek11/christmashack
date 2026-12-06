@@ -1,11 +1,13 @@
 import { FormEvent, lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { drawSecretSanta, seededRng } from "../../shared/draw";
+import { buildGroupNameMap } from "../../shared/names";
 import { ElfAsk, ElfInbox, GiftHints, ThanksNote, useLinkPreview } from "../components/Extras";
 import { Avatar, FestiveProgress, Gift3D, GiftDivider, IconChat, IconCopy, IconShare, Top, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { formatDay, formatKzt, inviteLinks, pluralize, safeName, statusLabel } from "../lib/format";
+import { formatDay, formatKzt, inviteLinks, pluralize, safeName, statusLabel, todayAlmaty } from "../lib/format";
+import { useI18n, type Locale } from "../lib/i18n";
 import { supabase, withRetry } from "../lib/supabase";
 
 const Ceremony = lazy(() => import("../components/Ceremony").then((m) => ({ default: m.Ceremony })));
@@ -17,6 +19,7 @@ type GroupRow = {
   draw_at: string | null;
   gift_date: string;
   revealed_at: string | null;
+  early_reveal?: boolean;
   wishlist_deadline: string | null;
   invite_code: string;
   organizer_id: string;
@@ -117,7 +120,23 @@ async function sha256Browser(input: string): Promise<string> {
     .join("");
 }
 
-function WishCard({ wish, onDelete }: { wish: Wish; onDelete?: (id: string) => void }) {
+function WishCard({
+  wish,
+  locale,
+  wantLabel,
+  antiLabel,
+  removeLabel,
+  openLabel,
+  onDelete,
+}: {
+  wish: Wish;
+  locale: Locale;
+  wantLabel: string;
+  antiLabel: string;
+  removeLabel: string;
+  openLabel: string;
+  onDelete?: (id: string) => void;
+}) {
   const href = safeHref(wish.url);
   return (
     <div className={wish.is_anti ? "wish-card anti" : "wish-card"}>
@@ -126,25 +145,25 @@ function WishCard({ wish, onDelete }: { wish: Wish; onDelete?: (id: string) => v
         <div className="between" style={{ alignItems: "flex-start" }}>
           <div>
             <span className={wish.is_anti ? "wish-tag anti" : "wish-tag want"}>
-              {wish.is_anti ? "Не дарить" : "Хочу"}
+              {wish.is_anti ? antiLabel : wantLabel}
             </span>
             {wish.price_kzt ? (
               <span className="wish-tag price" style={{ marginLeft: 6 }}>
-                {formatKzt(wish.price_kzt)}
+                {formatKzt(wish.price_kzt, locale)}
               </span>
             ) : null}
             <div style={{ fontWeight: 600, fontSize: 15 }}>{wish.title}</div>
           </div>
           {onDelete ? (
             <button type="button" className="linkish" style={{ padding: "0 4px", flex: "none" }} onClick={() => onDelete(wish.id)}>
-              Удалить
+              {removeLabel}
             </button>
           ) : null}
         </div>
         {wish.comment ? <div className="muted">{wish.comment}</div> : null}
         {href ? (
           <a href={href} target="_blank" rel="noopener noreferrer" className="wish-link">
-            Открыть товар
+            {openLabel}
           </a>
         ) : null}
       </div>
@@ -155,6 +174,7 @@ function WishCard({ wish, onDelete }: { wish: Wish; onDelete?: (id: string) => v
 export function GroupPage() {
   const { id = "" } = useParams();
   const { session } = useAuth();
+  const { locale, t } = useI18n();
   const toast = useToast();
   const me = session?.user.id ?? "";
 
@@ -170,6 +190,8 @@ export function GroupPage() {
   const [progress, setProgress] = useState<{ members: number; with_wishlist: number; bought: number; received: number } | null>(null);
   const [fairInfo, setFairInfo] = useState<FairInfo | null>(null);
   const [fairStatus, setFairStatus] = useState<string | null>(null);
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleBusy, setScheduleBusy] = useState(false);
 
   const [thanksText, setThanksText] = useState("");
   const [thanksPhoto, setThanksPhoto] = useState<string | null>(null);
@@ -203,7 +225,10 @@ export function GroupPage() {
     });
   }
 
-  const { preview, loading: previewLoading } = useLinkPreview(draft.url, draft.url.trim().length > 10 && !draft.anti);
+  const { preview, loading: previewLoading, error: previewError } = useLinkPreview(
+    draft.url,
+    draft.url.trim().length > 10 && !draft.anti,
+  );
   useEffect(() => {
     if (preview?.title) {
       setDraft((prev) => {
@@ -225,15 +250,18 @@ export function GroupPage() {
       supabase!.from("groups").select("*").eq("id", id).maybeSingle(),
     );
     if (groupError || !groupRow) {
-      setError(groupError?.message || "Группа не найдена или вы в неё не входили");
+      setError(groupError?.message || t.groupNotFound);
       setLoading(false);
       return null;
     }
     const current = groupRow as GroupRow;
     setGroup(current);
+    setScheduleDate(current.draw_at ? current.draw_at.slice(0, 10) : "");
     setError(null);
 
-    const [roster, wishRows, exclusionRows, mine, thread, report, prog] = await Promise.all([
+    const isOrg = current.organizer_id === me;
+
+    const [roster, wishRows, mine, thread] = await Promise.all([
       withRetry(() => supabase!.rpc("member_roster", { p_group_id: id })),
       withRetry(() =>
         supabase!
@@ -242,17 +270,40 @@ export function GroupPage() {
           .eq("group_id", id)
           .eq("user_id", me),
       ),
-      withRetry(() => supabase!.from("exclusions").select("id, user_a, user_b").eq("group_id", id)),
       withRetry(() => supabase!.rpc("my_recipient", { p_group_id: id })),
       withRetry(() => supabase!.rpc("my_santa_thread", { p_group_id: id })),
-      withRetry(() => supabase!.rpc("exclusion_report", { p_group_id: id })),
-      withRetry(() => supabase!.rpc("group_progress", { p_group_id: id })),
     ]);
 
+    if (isOrg) {
+      const [exclusionRows, report, prog] = await Promise.all([
+        withRetry(() => supabase!.from("exclusions").select("id, user_a, user_b").eq("group_id", id)),
+        withRetry(() => supabase!.rpc("exclusion_report", { p_group_id: id })),
+        withRetry(() => supabase!.rpc("group_progress", { p_group_id: id })),
+      ]);
+      setExclusions((exclusionRows.data ?? []) as { id: string; user_a: string; user_b: string }[]);
+      setSeals(
+        ((report.data ?? []) as Seal[]).map((s) => ({
+          ...s,
+          a: safeName(s.a, s.a, locale),
+          b: safeName(s.b, s.b, locale),
+        })),
+      );
+      setProgress((prog.data as typeof progress) ?? null);
+    } else {
+      setExclusions([]);
+      setSeals([]);
+      setProgress(null);
+    }
+
     if (roster.error) setError(roster.error.message);
-    const rosterList = ((roster.data ?? []) as Member[]).map((m) => ({
+    const rawRoster = (roster.data ?? []) as Member[];
+    const groupNames = buildGroupNameMap(
+      rawRoster.map((m) => ({ user_id: m.user_id, display_name: m.display_name })),
+      locale,
+    );
+    const rosterList = rawRoster.map((m) => ({
       ...m,
-      display_name: safeName(m.display_name, m.user_id),
+      display_name: groupNames.get(m.user_id) || safeName(m.display_name, m.user_id, locale),
     }));
     setMembers(rosterList);
     if (rosterList.length >= 2) {
@@ -260,7 +311,6 @@ export function GroupPage() {
       setUserB((prev) => prev || rosterList[1].user_id);
     }
     setWishes((wishRows.data ?? []) as Wish[]);
-    setExclusions((exclusionRows.data ?? []) as { id: string; user_a: string; user_b: string }[]);
 
     const rawCard = (mine.data as RecipientCard | null) ?? null;
     const card = rawCard
@@ -268,21 +318,15 @@ export function GroupPage() {
           ...rawCard,
           recipient: {
             ...rawCard.recipient,
-            display_name: safeName(rawCard.recipient.display_name, rawCard.recipient.id),
+            display_name:
+              groupNames.get(rawCard.recipient.id) ||
+              safeName(rawCard.recipient.display_name, rawCard.recipient.id, locale),
           },
-          excluded_names: rawCard.excluded_names?.map((n) => safeName(n)) ?? null,
+          excluded_names: rawCard.excluded_names?.map((n, idx) => safeName(n, idx + 1, locale)) ?? null,
         }
       : null;
     setRecipient(card);
     setSanta((thread.data as SantaThread) ?? null);
-    setSeals(
-      ((report.data ?? []) as Seal[]).map((s) => ({
-        ...s,
-        a: safeName(s.a),
-        b: safeName(s.b),
-      })),
-    );
-    setProgress(prog.data as typeof progress);
 
     api<FairInfo>(`/api/groups/${id}/draw`, { action: "fair" })
       .then((fair) => setFairInfo(fair))
@@ -300,9 +344,9 @@ export function GroupPage() {
     if (current.status === "revealed") {
       const { data } = await withRetry(() => supabase!.rpc("reveal_pairs", { p_group_id: id }));
       setRevealed(
-        ((data ?? []) as { giver: string; recipient: string }[]).map((p) => ({
-          giver: safeName(p.giver),
-          recipient: safeName(p.recipient),
+        ((data ?? []) as { giver: string; recipient: string }[]).map((p, idx) => ({
+          giver: safeName(p.giver, idx + 1, locale),
+          recipient: safeName(p.recipient, idx + 1, locale),
         })),
       );
     }
@@ -321,7 +365,7 @@ export function GroupPage() {
     }
     setLoading(false);
     return current;
-  }, [id, me]);
+  }, [id, me, locale, t.groupNotFound]);
 
   useEffect(() => {
     if (me) void load();
@@ -330,9 +374,9 @@ export function GroupPage() {
   if (loading) {
     return (
       <main className="screen">
-        <Top title="Группа" back />
+        <Top title={t.groupTitle} back />
         <div className="card-soft">
-          <p className="muted-light">Открываем группу…</p>
+          <p className="muted-light">{t.openingGroup}</p>
         </div>
       </main>
     );
@@ -341,11 +385,11 @@ export function GroupPage() {
   if (!group) {
     return (
       <main className="screen">
-        <Top title="Группа" back />
-        <div className="banner">{error || "Группа не найдена"}</div>
+        <Top title={t.groupTitle} back />
+        <div className="banner">{error || t.groupNotFound}</div>
         <div className="row" style={{ marginTop: 12 }}>
-          <button type="button" className="btn btn-pine" onClick={() => void load()}>Повторить</button>
-          <Link to="/" className="btn btn-ghost">На главную</Link>
+          <button type="button" className="btn btn-pine" onClick={() => void load()}>{t.retry}</button>
+          <Link to="/" className="btn btn-ghost">{t.toHome}</Link>
         </div>
       </main>
     );
@@ -354,9 +398,10 @@ export function GroupPage() {
   const organizer = group.organizer_id === me;
   const links = inviteLinks(group.invite_code);
   const nameById = new Map(members.map((member) => [member.user_id, member.display_name]));
+  const isBeforeGiftDate = todayAlmaty() < group.gift_date;
 
   async function shareTelegram() {
-    const text = `Вступай в Тайного Санту «${group?.name}». Код: ${group?.invite_code}`;
+    const text = `${t.appTitle} «${group?.name}». ${group?.invite_code}`;
     const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(links.telegram)}&text=${encodeURIComponent(text)}`;
     if (window.Telegram?.WebApp?.openTelegramLink) {
       window.Telegram.WebApp.openTelegramLink(shareUrl);
@@ -371,17 +416,34 @@ export function GroupPage() {
       }
     }
     const ok = await copyText(`${text}\n${links.telegram}`);
-    toast(ok ? "Ссылка для Telegram скопирована" : links.telegram);
+    toast(ok ? t.tgLinkCopied : links.telegram);
   }
 
   async function copyWebLink() {
     const ok = await copyText(links.web);
-    toast(ok ? "Ссылка для браузера скопирована" : links.web);
+    toast(ok ? t.webLinkCopied : links.web);
   }
 
   async function copyInviteCode() {
-    const ok = await copyText(group?.invite_code || "");
-    toast(ok ? `Код ${group?.invite_code} скопирован` : group?.invite_code || "");
+    const code = group?.invite_code || "";
+    const ok = await copyText(code);
+    toast(ok ? t.codeCopied(code) : code);
+  }
+
+  async function updateSchedule(nextDate: string | null) {
+    if (!supabase || !group) return;
+    setScheduleBusy(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc("set_draw_schedule", {
+      p_group_id: group.id,
+      p_draw_at: nextDate ? `${nextDate}T12:00:00+05:00` : null,
+    });
+    setScheduleBusy(false);
+    if (rpcError) setError(rpcError.message);
+    else {
+      toast(t.scheduleSaved);
+      await load();
+    }
   }
 
   async function addWish(event: FormEvent) {
@@ -403,7 +465,7 @@ export function GroupPage() {
     else {
       const wasAnti = draft.anti;
       updateDraft({ title: "", comment: "", url: "", anti: false });
-      toast(wasAnti ? "Добавлено в «Не дарить»" : "Добавлено в вишлист");
+      toast(wasAnti ? t.addedAntiToast : t.addedWantToast);
       await load();
     }
   }
@@ -417,22 +479,22 @@ export function GroupPage() {
   async function addExclusion(event: FormEvent) {
     event.preventDefault();
     if (!supabase || !userA || !userB || userA === userB) {
-      setError("Выберите двух разных участников");
+      setError(t.pickTwoDifferent);
       return;
     }
     setError(null);
     const { error: insertError } = await supabase.from("exclusions").insert({ group_id: id, user_a: userA, user_b: userB });
     if (insertError) {
-      setError(insertError.message.includes("duplicate") || insertError.code === "23505" ? "Это правило уже добавлено" : insertError.message);
+      setError(insertError.message.includes("duplicate") || insertError.code === "23505" ? t.ruleExists : insertError.message);
     } else {
-      toast("Исключение добавлено");
+      toast(t.exclusionAdded);
       await load();
     }
   }
 
   async function addFamilyExclusions() {
     if (!supabase || familyPick.length < 2) {
-      setError("Выберите минимум 2 участников для семейного исключения");
+      setError(t.pickMinTwoFamily);
       return;
     }
     setError(null);
@@ -446,14 +508,14 @@ export function GroupPage() {
       }
     }
     if (pairsToAdd.length === 0) {
-      toast("Все пары этой семьи уже добавлены");
+      toast(t.allFamilyExists);
       return;
     }
     const { error: insertError } = await supabase.from("exclusions").insert(pairsToAdd);
     if (insertError) setError(insertError.message);
     else {
       setFamilyPick([]);
-      toast(`Добавлено правил: ${pairsToAdd.length}`);
+      toast(t.rulesAdded(pairsToAdd.length));
       await load();
     }
   }
@@ -483,9 +545,9 @@ export function GroupPage() {
         const { data } = await supabase!.rpc("my_recipient", { p_group_id: id });
         const card = data as RecipientCard | null;
         if (card?.recipient) setCeremony(card.recipient);
-        else setError(drawError instanceof Error ? drawError.message : "Жеребьёвка не запустилась");
+        else setError(drawError instanceof Error ? drawError.message : t.hintsError);
       } else {
-        setError(drawError instanceof Error ? drawError.message : "Жеребьёвка не запустилась");
+        setError(drawError instanceof Error ? drawError.message : t.hintsError);
       }
     } finally {
       setDrawing(false);
@@ -493,51 +555,52 @@ export function GroupPage() {
   }
 
   async function toggleBought(value: boolean) {
-    if (!supabase || !recipient) return;
-    const { error: rpcError } = await withRetry(() =>
-      supabase!.rpc("set_bought", { p_assignment_id: recipient.assignment_id, p_value: value }),
-    );
-    if (rpcError) setError(rpcError.message);
-    else {
-      if (value) {
-        api("/api/notify/message", { kind: "bought", assignmentId: recipient.assignment_id }).catch(() => undefined);
-      }
-      toast(value ? "Отмечено: подарок куплен" : "Отметка снята");
+    if (!recipient) return;
+    setError(null);
+    try {
+      await api(`/api/groups/${id}/draw`, {
+        action: "set_bought",
+        assignmentId: recipient.assignment_id,
+        value,
+      });
+      toast(value ? t.boughtToast : t.unmarkedToast);
       await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.hintsError);
     }
   }
 
   async function toggleReceived(value: boolean) {
-    if (!supabase || !santa) return;
-    if (value && thanksText.trim()) {
-      await supabase.rpc("set_thanks", { p_assignment_id: santa.assignment_id, p_text: thanksText.trim() });
-    }
-    const { error: rpcError } = await withRetry(() =>
-      supabase!.rpc("set_received", { p_assignment_id: santa.assignment_id, p_value: value }),
-    );
-    if (rpcError) setError(rpcError.message);
-    else {
-      if (value) {
-        api("/api/notify/message", { kind: "received", assignmentId: santa.assignment_id }).catch(() => undefined);
-      }
-      toast(value ? "Получение отмечено" : "Отметка снята");
+    if (!santa) return;
+    setError(null);
+    try {
+      await api(`/api/groups/${id}/draw`, {
+        action: "set_received",
+        assignmentId: santa.assignment_id,
+        value,
+        thanksText: value ? thanksText : undefined,
+      });
+      toast(value ? t.receivedToast : t.unmarkedToast);
       await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.hintsError);
     }
   }
 
   async function reveal() {
     if (!group) return;
-    if (group.status === "drawn" && !group.is_demo) {
-      if (!confirm(`Раскрыть пары прямо сейчас? Дата вручения (${formatDay(group.gift_date)}) останется прежней, а для всех откроется Wrapped.`)) {
+    const early = isBeforeGiftDate;
+    if (group.status === "drawn" && early && !group.is_demo) {
+      if (!confirm(t.revealEarlyConfirm(formatDay(group.gift_date, locale)))) {
         return;
       }
     }
     try {
-      await api(`/api/groups/${id}/draw`, { action: "reveal" });
-      toast("Пары раскрыты");
+      await api(`/api/groups/${id}/draw`, { action: "reveal", early });
+      toast(t.revealedToast);
       await load();
     } catch (revealError) {
-      setError(revealError instanceof Error ? revealError.message : "Не удалось раскрыть пары");
+      setError(revealError instanceof Error ? revealError.message : t.hintsError);
     }
   }
 
@@ -545,12 +608,12 @@ export function GroupPage() {
     if (!fairInfo?.seed || !fairInfo.pairs) return;
     const computedHash = await sha256Browser(fairInfo.seed);
     if (computedHash !== fairInfo.commitmentHash) {
-      setFairStatus("Хэш seed не совпал.");
+      setFairStatus(t.fairHashMismatch);
       return;
     }
     const outcome = drawSecretSanta(fairInfo.participants, fairInfo.exclusions, seededRng(fairInfo.seed));
     if (!outcome.ok) {
-      setFairStatus("Не удалось воспроизвести жеребьёвку.");
+      setFairStatus(t.fairReproduceFail);
       return;
     }
     const key = (list: { giver: string; recipient: string }[]) =>
@@ -559,96 +622,134 @@ export function GroupPage() {
         .sort()
         .join("|");
     if (key(outcome.pairs) === key(fairInfo.pairs)) {
-      setFairStatus("Проверено: SHA-256 и все пары полностью совпадают с seed.");
+      setFairStatus(t.fairOk);
     } else {
-      setFairStatus("Расхождение в парах.");
+      setFairStatus(t.fairPairMismatch);
     }
   }
 
   async function leave() {
-    if (!supabase || !confirm("Выйти из группы?")) return;
+    if (!supabase || !confirm(t.leaveConfirm)) return;
     const { error: rpcError } = await supabase.rpc("leave_group", { p_group_id: id });
     if (rpcError) setError(rpcError.message);
     else window.location.assign("/");
   }
 
   async function destroy() {
-    if (!supabase || !confirm("Удалить группу для всех?")) return;
+    if (!supabase || !confirm(t.deleteGroupConfirm)) return;
     const { error: deleteError } = await supabase.from("groups").delete().eq("id", id);
     if (deleteError) setError(deleteError.message);
     else window.location.assign("/");
   }
 
   const enoughPeople = members.length >= 2;
+  const peopleUnit = pluralize(members.length, "человек", "человека", "человек", locale, "адам", ["person", "people"]);
 
   const inviteCard = (
     <section className="card">
       <div className="between">
-        <h2 className="card-title">Пригласить участников</h2>
-        <span className="muted" style={{ margin: 0 }}>{members.length} {pluralize(members.length, "человек", "человека", "человек")}</span>
+        <h2 className="card-title">{t.inviteTitle}</h2>
+        <span className="muted" style={{ margin: 0 }}>{members.length} {peopleUnit}</span>
       </div>
-      <p className="muted">
-        {enoughPeople
-          ? "Минимум участников собран. Можно звать ещё или запускать жеребьёвку."
-          : "Для запуска жеребьёвки нужно минимум 2 человека."}
-      </p>
+      <p className="muted">{enoughPeople ? t.inviteReady : t.inviteNeedTwo}</p>
 
-      <button type="button" className="code-pill" onClick={copyInviteCode} title="Скопировать код">
+      <button type="button" className="code-pill" onClick={copyInviteCode} title={t.copyCodeTitle}>
         <span>{group.invite_code}</span>
         <IconCopy size={17} />
       </button>
 
       <button type="button" className="btn btn-gold" onClick={shareTelegram}>
         <IconShare />
-        Пригласить в Telegram
+        {t.shareTgBtn}
       </button>
       <button type="button" className="btn btn-ghost" style={{ marginTop: 8 }} onClick={copyWebLink}>
         <IconCopy />
-        Ссылка для браузера
+        {t.copyWebBtn}
       </button>
       <p className="muted" style={{ marginTop: 10, fontSize: 12.5 }}>
-        Для игры в общем чате Telegram отправьте там: <code>/santa {group.invite_code}</code>
+        {t.groupChatHint} <code>/santa {group.invite_code}</code>
       </p>
+
+      {organizer && group.status === "gathering" ? (
+        <details className="details-box" style={{ marginTop: 12 }}>
+          <summary>
+            <span>{t.drawScheduleTitle}</span>
+            <span className="muted" style={{ margin: 0 }}>
+              {group.draw_at ? formatDay(group.draw_at, locale) : t.drawManual}
+            </span>
+          </summary>
+          <p className="muted">{t.drawScheduleHint}</p>
+          <div className="row" style={{ gap: 8, marginTop: 8 }}>
+            <input
+              type="date"
+              max={group.gift_date}
+              value={scheduleDate}
+              onChange={(event) => setScheduleDate(event.target.value)}
+              style={{ flex: 1 }}
+            />
+            <button
+              type="button"
+              className="btn btn-pine"
+              style={{ width: "auto" }}
+              disabled={scheduleBusy || !scheduleDate}
+              onClick={() => void updateSchedule(scheduleDate)}
+            >
+              {t.saveSchedule}
+            </button>
+          </div>
+          {group.draw_at ? (
+            <button
+              type="button"
+              className="linkish"
+              style={{ marginTop: 6, padding: 0 }}
+              disabled={scheduleBusy}
+              onClick={() => void updateSchedule(null)}
+            >
+              {t.manualModeBtn}
+            </button>
+          ) : null}
+        </details>
+      ) : null}
     </section>
   );
 
   const wishlistCard = (
     <section className="card">
-      <h2 className="card-title">Мой вишлист</h2>
-      <p className="muted">Список увидит только ваш Тайный Санта.</p>
+      <h2 className="card-title">{t.myWishlist}</h2>
+      <p className="muted">{t.myWishlistHint}</p>
 
       <div className="seg">
         <button type="button" className={!draft.anti ? "seg-btn on" : "seg-btn"} onClick={() => updateDraft({ anti: false })}>
-          Хочу получить
+          {t.wantTab}
         </button>
         <button type="button" className={draft.anti ? "seg-btn on anti" : "seg-btn"} onClick={() => updateDraft({ anti: true })}>
-          Не дарить
+          {t.antiTab}
         </button>
       </div>
 
       <form onSubmit={addWish}>
         <label className="field">
-          <span>{draft.anti ? "Что не дарить" : "Название"}</span>
+          <span>{draft.anti ? t.whatNotToGift : t.titleLabel}</span>
           <input
             required
             maxLength={160}
             value={draft.title}
             onChange={(event) => updateDraft({ title: event.target.value })}
-            placeholder={draft.anti ? "Например: кружки, носки" : "Например: плед или книга"}
+            placeholder={draft.anti ? t.antiPlaceholder : t.wantPlaceholder}
           />
         </label>
         <label className="field">
-          <span>Комментарий</span>
+          <span>{t.commentLabel}</span>
           <input
             maxLength={500}
             value={draft.comment}
             onChange={(event) => updateDraft({ comment: event.target.value })}
-            placeholder="Размер, цвет (необязательно)"
+            placeholder={t.commentPlaceholder}
           />
         </label>
         {!draft.anti ? (
           <label className="field">
-            <span>Ссылка (Kaspi, Ozon, Wildberries)</span>
+            <span>{t.linkLabel}</span>
             <input
               value={draft.url}
               onChange={(event) => updateDraft({ url: event.target.value })}
@@ -659,7 +760,11 @@ export function GroupPage() {
         ) : null}
 
         {!draft.anti && previewLoading ? (
-          <p className="muted" style={{ marginTop: 8 }}>Загружаем данные товара…</p>
+          <p className="muted" style={{ marginTop: 8 }}>{t.loadingPreview}</p>
+        ) : null}
+
+        {!draft.anti && !previewLoading && previewError ? (
+          <p className="banner" style={{ marginTop: 8 }}>{previewError}</p>
         ) : null}
 
         {!draft.anti && !previewLoading && preview ? (
@@ -667,9 +772,9 @@ export function GroupPage() {
             <div className="wish-card" style={{ marginTop: 12 }}>
               {preview.image ? <img src={preview.image} alt="" className="wish-thumb" /> : null}
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{preview.title || "Товар найден"}</div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{preview.title || t.productFound}</div>
                 <div className="muted">
-                  {preview.priceKzt ? formatKzt(preview.priceKzt) : ""}
+                  {preview.priceKzt ? formatKzt(preview.priceKzt, locale) : ""}
                   {preview.priceKzt && preview.note ? " · " : ""}
                   {preview.note}
                 </div>
@@ -681,12 +786,21 @@ export function GroupPage() {
         ) : null}
 
         <button className="btn btn-pine" style={{ marginTop: 12 }} type="submit">
-          {draft.anti ? "Добавить в «Не дарить»" : "Добавить в вишлист"}
+          {draft.anti ? t.addAntiBtn : t.addWantBtn}
         </button>
       </form>
 
       {wishes.map((wish) => (
-        <WishCard key={wish.id} wish={wish} onDelete={removeWish} />
+        <WishCard
+          key={wish.id}
+          wish={wish}
+          locale={locale}
+          wantLabel={t.wantTab}
+          antiLabel={t.antiTab}
+          removeLabel={t.remove}
+          openLabel={t.openItem}
+          onDelete={removeWish}
+        />
       ))}
     </section>
   );
@@ -694,9 +808,9 @@ export function GroupPage() {
   const membersCard = (
     <section className="card">
       <div className="between">
-        <h2 className="card-title">Участники · {members.length}</h2>
+        <h2 className="card-title">{t.membersTitle} · {members.length}</h2>
         <span className="muted" style={{ margin: 0 }}>
-          {progress ? `вишлисты: ${progress.with_wishlist}/${progress.members}` : ""}
+          {organizer && progress ? `${t.wishlistsProgress}: ${progress.with_wishlist}/${progress.members}` : ""}
         </span>
       </div>
 
@@ -706,9 +820,9 @@ export function GroupPage() {
             <Avatar name={member.display_name} url={member.avatar_url} size={28} seed={member.user_id} />
             <span>
               {member.display_name}
-              {member.is_organizer ? " · орг" : ""}
+              {member.is_organizer ? ` · ${t.orgBadge}` : ""}
               <span style={{ color: member.wishes > 0 ? "var(--ok)" : "var(--ink-soft)", fontSize: 12 }}>
-                {member.wishes > 0 ? " · есть вишлист" : " · пусто"}
+                {member.wishes > 0 ? ` · ${t.hasWishlist}` : ` · ${t.emptyWishlist}`}
               </span>
             </span>
           </div>
@@ -718,16 +832,16 @@ export function GroupPage() {
       {organizer && group.status === "gathering" ? (
         <details className="details-box" open={exclusions.length > 0}>
           <summary>
-            <span>Исключения: кто кому не дарит ({exclusions.length})</span>
-            <span className="muted" style={{ margin: 0 }}>только организатору</span>
+            <span>{t.exclusionsTitle} ({exclusions.length})</span>
+            <span className="muted" style={{ margin: 0 }}>{t.organizerOnly}</span>
           </summary>
-          <p className="muted">Пара или семья, которые не должны дарить друг другу.</p>
+          <p className="muted">{t.exclusionsDesc}</p>
           {members.length >= 2 ? (
             <>
               <form onSubmit={addExclusion} style={{ marginTop: 8 }}>
                 <div className="row" style={{ gap: 8 }}>
                   <div className="field" style={{ flex: 1, marginTop: 0 }}>
-                    <span>Первый</span>
+                    <span>{t.firstMember}</span>
                     <select value={userA} onChange={(event) => setUserA(event.target.value)}>
                       {members.map((m) => (
                         <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
@@ -735,7 +849,7 @@ export function GroupPage() {
                     </select>
                   </div>
                   <div className="field" style={{ flex: 1, marginTop: 0 }}>
-                    <span>Второй</span>
+                    <span>{t.secondMember}</span>
                     <select value={userB} onChange={(event) => setUserB(event.target.value)}>
                       {members.map((m) => (
                         <option key={m.user_id} value={m.user_id}>{m.display_name}</option>
@@ -744,13 +858,13 @@ export function GroupPage() {
                   </div>
                 </div>
                 <button type="submit" className="btn btn-ghost" style={{ marginTop: 10 }}>
-                  Запретить пару
+                  {t.forbidPairBtn}
                 </button>
               </form>
 
               {members.length >= 3 ? (
                 <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--ivory-line)" }}>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>Или выбрать семью (никто внутри не дарит друг другу)</div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{t.orPickFamily}</div>
                   <div className="chips" style={{ marginTop: 8 }}>
                     {members.map((m) => {
                       const on = familyPick.includes(m.user_id);
@@ -775,13 +889,13 @@ export function GroupPage() {
                     disabled={familyPick.length < 2}
                     onClick={addFamilyExclusions}
                   >
-                    Добавить семью ({familyPick.length} чел.)
+                    {t.addFamilyBtn(familyPick.length)}
                   </button>
                 </div>
               ) : null}
             </>
           ) : (
-            <p className="muted">Станет доступно после вступления второго участника.</p>
+            <p className="muted">{t.exclusionsUnlockedAfterSecond}</p>
           )}
           {exclusions.map((item) => (
             <div key={item.id} className="between" style={{ marginTop: 10, paddingTop: 8, borderTop: "1px solid var(--ivory-line)" }}>
@@ -789,7 +903,7 @@ export function GroupPage() {
                 {nameById.get(item.user_a) || "…"} — {nameById.get(item.user_b) || "…"}
               </span>
               <button type="button" className="linkish" style={{ padding: 0 }} onClick={() => removeExclusion(item.id)}>
-                Убрать
+                {t.dropRule}
               </button>
             </div>
           ))}
@@ -798,10 +912,10 @@ export function GroupPage() {
 
       {organizer && seals.length > 0 && group.status !== "gathering" ? (
         <div style={{ marginTop: 12 }}>
-          <strong style={{ fontSize: 13.5 }}>Исключения:</strong>
+          <strong style={{ fontSize: 13.5 }}>{t.exclusionsHeading}</strong>
           {seals.map((seal) => (
             <p key={`${seal.a}-${seal.b}`} className={seal.respected ? "check" : "banner"}>
-              {seal.a} и {seal.b} {seal.respected ? "— не выпали друг другу" : "— ошибка"}
+              {seal.a} — {seal.b}: {seal.respected ? t.didNotMatch : t.errWord}
             </p>
           ))}
         </div>
@@ -812,20 +926,18 @@ export function GroupPage() {
   const fairCard = fairInfo ? (
     <section className="card">
       <div className="between">
-        <strong style={{ fontSize: 14.5 }}>Честная жеребьёвка (Provably-Fair)</strong>
+        <strong style={{ fontSize: 14.5 }}>{t.fairTitle}</strong>
         <span className="muted" style={{ margin: 0, fontSize: 12 }}>SHA-256</span>
       </div>
       <p className="muted" style={{ marginTop: 4 }}>
-        {group.status === "revealed"
-          ? "Seed раскрыт — вы можете проверить, что пары вычислены честно и не менялись."
-          : "Хэш seed зафиксирован до жеребьёвки. После раскрытия пар seed откроется для проверки."}
+        {group.status === "revealed" ? t.fairRevealedDesc : t.fairLockedDesc}
       </p>
       <div className="fair-hash">Commit: {fairInfo.commitmentHash}</div>
       {fairInfo.seed ? (
         <>
           <div className="fair-hash">Seed: {fairInfo.seed}</div>
           <button type="button" className="btn btn-pine" style={{ marginTop: 10 }} onClick={verifyFairness}>
-            Проверить честность (SHA-256)
+            {t.fairVerifyBtn}
           </button>
           {fairStatus ? <div className="ok">{fairStatus}</div> : null}
         </>
@@ -837,7 +949,7 @@ export function GroupPage() {
     <div className="stack">
       <section className="card-gold">
         <GiftDivider />
-        <div className="eyebrow" style={{ textAlign: "center" }}>Ваш получатель</div>
+        <div className="eyebrow" style={{ textAlign: "center" }}>{t.yourRecipient}</div>
 
         {cardFlipped ? (
           <div style={{ textAlign: "center", marginTop: 10 }}>
@@ -851,7 +963,7 @@ export function GroupPage() {
               )}
               <div style={{ textAlign: "left" }}>
                 <h2 className="display" style={{ fontSize: 28, margin: 0 }}>{recipient.recipient.display_name}</h2>
-                <div className="muted" style={{ marginTop: 2 }}>Бюджет до {formatKzt(group.budget_kzt)}</div>
+                <div className="muted" style={{ marginTop: 2 }}>{t.budgetUpTo} {formatKzt(group.budget_kzt, locale)}</div>
               </div>
             </div>
             <button
@@ -860,7 +972,7 @@ export function GroupPage() {
               style={{ marginTop: 6, fontSize: 12 }}
               onClick={() => setCardFlipped(false)}
             >
-              Перевернуть карточку
+              {t.flipCard}
             </button>
           </div>
         ) : (
@@ -879,16 +991,16 @@ export function GroupPage() {
             <div style={{ display: "flex", justifyContent: "center" }}>
               <Gift3D size={52} />
             </div>
-            <div style={{ fontWeight: 700, marginTop: 10 }}>Тайный получатель скрыт</div>
-            <div className="muted-light" style={{ fontSize: 12.5 }}>Нажмите, чтобы перевернуть карточку</div>
+            <div style={{ fontWeight: 700, marginTop: 10 }}>{t.secretHidden}</div>
+            <div className="muted-light" style={{ fontSize: 12.5 }}>{t.tapToFlip}</div>
           </div>
         )}
 
         {recipient.excluded_names && recipient.excluded_names.length > 0 ? (
           <p className={recipient.exclusion_respected ? "ok" : "banner"}>
             {recipient.exclusion_respected
-              ? `Исключение учтено (не ${recipient.excluded_names.join(", ")})`
-              : "Эта пара не должна была выпасть."}
+              ? `${t.exclusionOkPrefix} ${recipient.excluded_names.join(", ")})`
+              : t.exclusionBad}
           </p>
         ) : null}
 
@@ -896,15 +1008,15 @@ export function GroupPage() {
           <button
             type="button"
             className={recipient.bought ? "btn btn-ok" : "btn btn-gold"}
-            onClick={() => toggleBought(!recipient.bought)}
+            onClick={() => void toggleBought(!recipient.bought)}
           >
             <Gift3D size={19} />
-            {recipient.bought ? "Подарок куплен (отменить)" : "Я купил подарок"}
+            {recipient.bought ? t.boughtCancel : t.markBought}
           </button>
 
           <Link className="btn btn-pine" to={`/g/${id}/chat/${recipient.assignment_id}`}>
             <IconChat />
-            Написать анонимно
+            {t.writeAnonBtn}
           </Link>
         </div>
 
@@ -913,49 +1025,56 @@ export function GroupPage() {
       </section>
 
       <section className="card">
-        <h3 className="card-title">Вишлист получателя</h3>
+        <h3 className="card-title">{t.recipientWishlist}</h3>
         {recipientWishes.length === 0 ? (
-          <p className="muted">Вишлист пока пуст. Можно спросить в анонимном чате.</p>
+          <p className="muted">{t.recipientWishlistEmpty}</p>
         ) : (
-          recipientWishes.map((wish) => <WishCard key={wish.id} wish={wish} />)
+          recipientWishes.map((wish) => (
+            <WishCard
+              key={wish.id}
+              wish={wish}
+              locale={locale}
+              wantLabel={t.wantTab}
+              antiLabel={t.antiTab}
+              removeLabel={t.remove}
+              openLabel={t.openItem}
+            />
+          ))
         )}
       </section>
     </div>
   ) : (
     <div className="card">
-      <p className="muted">Загружаем пару…</p>
+      <p className="muted">{t.loadingPair}</p>
     </div>
   );
 
   const santaTab = santa ? (
     <div className="stack">
       <section className="card">
-        <div className="eyebrow">Ваш Тайный Санта</div>
-        <h2 className="display" style={{ fontSize: 26, margin: "6px 0 4px" }}>Имя скрыто до вручения</h2>
-        <p className="muted">
-          {santa.bought
-            ? "Ваш Санта уже отметил, что подарок куплен."
-            : "Санта готовит для вас подарок."}
-        </p>
+        <div className="eyebrow">{t.yourSanta}</div>
+        <h2 className="display" style={{ fontSize: 26, margin: "6px 0 4px" }}>{t.nameHiddenUntilGift}</h2>
+        <p className="muted">{santa.bought ? t.santaBoughtMsg : t.santaPreparingMsg}</p>
 
-        {santa.bought ? <div className="ok">Статус: подарок куплен</div> : null}
+        {santa.bought ? <div className="ok">{t.statusBoughtOk}</div> : null}
 
         <div style={{ marginTop: 14, display: "grid", gap: 8 }}>
           <Link className="btn btn-gold" to={`/g/${id}/chat/${santa.assignment_id}`}>
             <IconChat />
-            Чат с моим Сантой
+            {t.chatWithSanta}
           </Link>
           <button
             type="button"
             className={santa.received ? "btn btn-ok" : "btn btn-ghost"}
-            onClick={() => toggleReceived(!santa.received)}
+            onClick={() => void toggleReceived(!santa.received)}
           >
-            {santa.received ? "Подарок получен (отменить)" : "Я получил подарок"}
+            {santa.received ? t.receivedCancel : t.markReceived}
           </button>
         </div>
 
         <ElfInbox assignmentId={santa.assignment_id} />
         <ThanksNote
+          groupId={id}
           assignmentId={santa.assignment_id}
           text={thanksText}
           onTextChange={setThanksText}
@@ -968,13 +1087,13 @@ export function GroupPage() {
     </div>
   ) : (
     <div className="card">
-      <p className="muted">Загружаем данные…</p>
+      <p className="muted">{t.loadingData}</p>
     </div>
   );
 
   const groupTab = (
     <div className="stack">
-      {progress ? (
+      {organizer && progress ? (
         <section className="card">
           <FestiveProgress bought={progress.bought} received={progress.received} total={progress.members} />
         </section>
@@ -982,23 +1101,25 @@ export function GroupPage() {
 
       {group.status === "drawn" && organizer ? (
         <section className="card-gold">
-          <div className="eyebrow">Финал</div>
-          <h3 className="display" style={{ fontSize: 24, margin: "6px 0 4px" }}>Раскрыть, кто кому дарил</h3>
+          <div className="eyebrow">{t.finalEyebrow}</div>
+          <h3 className="display" style={{ fontSize: 24, margin: "6px 0 4px" }}>{t.revealHeading}</h3>
           <p className="muted" style={{ marginBottom: 12 }}>
-            Дата вручения: {formatDay(group.gift_date)}. Можно раскрыть пары прямо сейчас — она не изменится, и для всех откроется Wrapped.
+            {isBeforeGiftDate
+              ? t.revealEarlyDesc(formatDay(group.gift_date, locale))
+              : t.revealNormalDesc(formatDay(group.gift_date, locale))}
           </p>
           <button type="button" className="btn btn-gold" onClick={reveal}>
-            Раскрыть пары сейчас
+            {isBeforeGiftDate ? t.revealEarlyBtn : t.revealNowBtn}
           </button>
         </section>
       ) : null}
 
       {revealed ? (
         <section className="card-gold">
-          <div className="eyebrow">Итоги обмена</div>
-          <h3 className="display" style={{ fontSize: 24, margin: "6px 0 10px" }}>История вечера</h3>
+          <div className="eyebrow">{t.resultsEyebrow}</div>
+          <h3 className="display" style={{ fontSize: 24, margin: "6px 0 10px" }}>{t.eveningStory}</h3>
           <Link className="btn btn-gold" to={`/g/${id}/story`}>
-            Открыть Wrapped
+            {t.openWrapped}
           </Link>
           <div style={{ marginTop: 14 }}>
             {revealed.map((pair) => (
@@ -1024,12 +1145,12 @@ export function GroupPage() {
 
       <div className="card" style={{ padding: "18px 20px" }}>
         <div className="between">
-          <span className={statusClass(group.status)}>{statusLabel(group.status)}</span>
-          <span style={{ fontWeight: 600, color: "var(--ink)" }}>{formatKzt(group.budget_kzt)}</span>
+          <span className={statusClass(group.status)}>{statusLabel(group.status, locale)}</span>
+          <span style={{ fontWeight: 600, color: "var(--ink)" }}>{formatKzt(group.budget_kzt, locale)}</span>
         </div>
         <h1 className="display" style={{ fontSize: 28, margin: "10px 0 4px" }}>{group.name}</h1>
         <p className="muted" style={{ margin: 0 }}>
-          Жеребьёвка {group.draw_at ? formatDay(group.draw_at) : "вручную"} · вручение {formatDay(group.gift_date)}
+          {t.drawLabel} {group.draw_at ? formatDay(group.draw_at, locale) : t.drawManual} · {t.giftLabel} {formatDay(group.gift_date, locale)}
         </p>
       </div>
 
@@ -1037,7 +1158,7 @@ export function GroupPage() {
         <div className="banner">
           <div>{error}</div>
           <button type="button" className="linkish" style={{ padding: "4px 0 0" }} onClick={() => void load()}>
-            Повторить
+            {t.retry}
           </button>
         </div>
       ) : null}
@@ -1064,12 +1185,12 @@ export function GroupPage() {
 
           <div className="card-soft" style={{ marginTop: 18, display: "grid", gap: 14 }}>
             <button type="button" className="btn btn-ghost" onClick={leave}>
-              Выйти из группы
+              {t.leaveGroup}
             </button>
             {organizer ? (
               <div style={{ paddingTop: 12, borderTop: "1px solid rgba(255, 253, 249, 0.14)", textAlign: "center" }}>
                 <button type="button" className="linkish" style={{ color: "#f6b8c0" }} onClick={destroy}>
-                  Удалить группу навсегда
+                  {t.deleteGroupForever}
                 </button>
               </div>
             ) : null}
@@ -1079,11 +1200,7 @@ export function GroupPage() {
             <div className="sticky-bar">
               <button type="button" className="btn btn-gold" disabled={drawing || !enoughPeople} onClick={draw}>
                 <Gift3D size={20} />
-                {drawing
-                  ? "Тянем жребий…"
-                  : !enoughPeople
-                    ? "Нужен ещё 1 участник"
-                    : `Запустить жеребьёвку (${members.length})`}
+                {drawing ? t.drawingWait : !enoughPeople ? t.needOneMore : t.startDrawBtn(members.length)}
               </button>
             </div>
           ) : null}
@@ -1092,13 +1209,13 @@ export function GroupPage() {
         <>
           <div className="tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === "recipient"} className={tab === "recipient" ? "tab-btn on" : "tab-btn"} onClick={() => setTab("recipient")}>
-              Кому дарю
+              {t.tabRecipient}
             </button>
             <button type="button" role="tab" aria-selected={tab === "santa"} className={tab === "santa" ? "tab-btn on" : "tab-btn"} onClick={() => setTab("santa")}>
-              Мой Санта
+              {t.tabSanta}
             </button>
             <button type="button" role="tab" aria-selected={tab === "group"} className={tab === "group" ? "tab-btn on" : "tab-btn"} onClick={() => setTab("group")}>
-              Группа
+              {t.tabGroup}
             </button>
           </div>
 

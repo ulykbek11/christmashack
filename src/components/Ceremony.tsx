@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Avatar, Gift3D } from "./ui";
 import { safeName } from "../lib/format";
 import { haptic } from "../lib/haptics";
+import { useI18n } from "../lib/i18n";
 
 export function Ceremony({
   name,
@@ -15,9 +16,10 @@ export function Ceremony({
   recipientId?: string;
   onDone: () => void;
 }) {
+  const { locale, t } = useI18n();
   const [flipped, setFlipped] = useState(false);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const displayName = safeName(name, recipientId);
+  const displayName = safeName(name, recipientId, locale);
 
   useEffect(() => {
     if (reduce) {
@@ -35,7 +37,7 @@ export function Ceremony({
   }, [reduce]);
 
   return (
-    <div className="ceremony" role="dialog" aria-label="Жеребьёвка">
+    <div className="ceremony" role="dialog" aria-label={t.drawDialogLabel}>
       <div className="flip-scene">
         <motion.div
           className="flip-card"
@@ -46,18 +48,18 @@ export function Ceremony({
           <div className="flip-face flip-front">
             <Gift3D size={84} />
             <p className="eyebrow" style={{ marginTop: 18, color: "var(--gold-soft)" }}>
-              Тайный Санта
+              {t.appTitle}
             </p>
             <h2 className="display" style={{ fontSize: 28, color: "#fffdf9", margin: "8px 0 6px" }}>
-              Жеребьёвка готова
+              {t.drawReadyTitle}
             </h2>
             <p className="muted-light" style={{ margin: 0 }}>
-              Нажмите, чтобы перевернуть карточку
+              {t.flipPrompt}
             </p>
           </div>
 
           <div className="flip-face flip-back">
-            <p className="eyebrow" style={{ color: "#8f7041", margin: 0 }}>Вы дарите подарок</p>
+            <p className="eyebrow" style={{ color: "#8f7041", margin: 0 }}>{t.youGift}</p>
             <div style={{ marginTop: 16 }}>
               {avatar ? (
                 <Avatar name={displayName} url={avatar} size={80} seed={recipientId} />
@@ -69,16 +71,16 @@ export function Ceremony({
             </div>
             <h2 className="display" style={{ fontSize: 34, margin: "14px 0 6px" }}>{displayName}</h2>
             <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 14 }}>
-              Эту пару видите только вы.
+              {t.onlyYouSee}
             </p>
             <button type="button" className="btn btn-gold" style={{ marginTop: 22 }} onClick={onDone}>
-              Открыть вишлист
+              {t.openWishlistBtn}
             </button>
           </div>
         </motion.div>
       </div>
       <button type="button" className="linkish" style={{ position: "absolute", bottom: 28 }} onClick={onDone}>
-        Пропустить
+        {t.skip}
       </button>
     </div>
   );

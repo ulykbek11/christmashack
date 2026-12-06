@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { buildShopLinks, fallbackGiftIdeas, type GiftIdea } from "../shared/ideas.js";
 import { httpError } from "./http.js";
+import { resolveUserLocale } from "./i18n.js";
 
 const ideaSchema = z.object({
   ideas: z
@@ -112,11 +113,20 @@ export async function giftHints(
   }));
   const fallback = fallbackGiftIdeas(wishlist, budget);
 
+  const locale = await resolveUserLocale(db, actorId);
+  const langInstruction =
+    locale === "kk"
+      ? "Write title and why in Kazakh (Қазақша)."
+      : locale === "en"
+        ? "Write title and why in English."
+        : "Напиши title и why на русском языке.";
+
   const prompt = [
     "Ты помощник Тайного Санты в Казахстане. Придумай ровно 3 конкретные и оригинальные идеи подарка, похожие по смыслу или интересам на вишлист получателя (не копируй дословно одно и то же, а предложи реальные товары, которые можно найти на Kaspi, Ozon и Wildberries).",
+    langInstruction,
     `Бюджет до ${budget} тенге. Строго исключи всё, что указано в списке с isAnti: true («не дарить»).`,
     "Для каждой идеи укажи:",
-    "- title: короткое название товара/подарка на русском",
+    "- title: короткое название товара/подарка",
     "- why: короткое объяснение, почему это подойдёт получателю",
     "- approxKzt: примерная цена в тенге (число <= бюджет)",
     "- searchQuery: короткий поисковый запрос из 2-4 слов для маркетплейсов (Kaspi, Ozon, WB)",

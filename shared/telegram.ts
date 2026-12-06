@@ -1,7 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isMeaningfulName, sanitizeDisplayName } from "./names.js";
 
-export { fallbackMemberName, isMeaningfulName, sanitizeDisplayName } from "./names.js";
+export {
+  buildGroupNameMap,
+  fallbackByOrder,
+  fallbackMemberName,
+  isMeaningfulName,
+  sanitizeDisplayName,
+} from "./names.js";
 
 export type TelegramWebAppUser = {
   id: number;

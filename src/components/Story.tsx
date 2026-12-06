@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { formatDay, formatKzt, pluralize, safeName } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 import { holidayMusic } from "../lib/music";
 import { IconShare } from "./ui";
 
 export type StoryData = {
-  group: { name: string; budget_kzt: number; gift_date: string; revealed_at?: string | null };
+  group: {
+    name: string;
+    budget_kzt: number;
+    gift_date: string;
+    revealed_at?: string | null;
+    early_reveal?: boolean;
+  };
   stats: { members: number; bought: number; received: number; messages: number; wishes: number };
   pairs: {
     giver: string;
@@ -77,6 +84,7 @@ export function StoryPlayer({
   onClose?: () => void;
   onShareLink?: () => void;
 }) {
+  const { locale, t } = useI18n();
   const [mode, setMode] = useState<"slides" | "bento">("slides");
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -103,12 +111,14 @@ export function StoryPlayer({
       ? Math.round((Math.max(story.stats.received, story.stats.bought) / story.stats.members) * 100)
       : 100;
 
-  const eventDate = story.group.revealed_at ? formatDay(story.group.revealed_at) : formatDay(story.group.gift_date);
-  const giftWord = pluralize(story.stats.bought, "подарок", "подарка", "подарков");
-  const memberWord = pluralize(story.stats.members, "участник", "участника", "участников");
-  const memberGenitive = pluralize(story.stats.members, "участника", "участников", "участников");
-  const wishWord = pluralize(story.stats.wishes, "желание", "желания", "желаний");
-  const msgWord = pluralize(story.stats.messages, "письмо", "письма", "писем");
+  const eventDate = story.group.revealed_at
+    ? formatDay(story.group.revealed_at, locale)
+    : formatDay(story.group.gift_date, locale);
+  const giftWord = pluralize(story.stats.bought, "подарок", "подарка", "подарков", locale, "сыйлық", ["gift", "gifts"]);
+  const memberWord = pluralize(story.stats.members, "участник", "участника", "участников", locale, "қатысушы", ["participant", "participants"]);
+  const memberGenitive = pluralize(story.stats.members, "участника", "участников", "участников", locale, "қатысушының", ["participant", "participants"]);
+  const wishWord = pluralize(story.stats.wishes, "желание", "желания", "желаний", locale, "тілек", ["wish", "wishes"]);
+  const msgWord = pluralize(story.stats.messages, "письмо", "письма", "писем", locale, "хат", ["message", "messages"]);
 
   const slides = useMemo(() => {
     const cards: Slide[] = [
@@ -120,8 +130,25 @@ export function StoryPlayer({
             <p className="eyebrow" style={{ color: "#ef6e73", margin: 0 }}>Secret Santa Wrapped</p>
             <h2 className="display" style={{ fontSize: 34, margin: "12px 0 8px" }}>{story.group.name}</h2>
             <p style={{ color: "rgba(255,255,255,0.82)", margin: 0 }}>
-              Итоги вашего обмена · {eventDate}
+              {t.storyCoverPrefix} · {eventDate}
             </p>
+            {story.group.early_reveal ? (
+              <div
+                style={{
+                  display: "inline-block",
+                  marginTop: 12,
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  background: "rgba(243, 193, 90, 0.2)",
+                  color: "#fae4b0",
+                  border: "1px solid rgba(243, 193, 90, 0.4)",
+                }}
+              >
+                {t.earlyRevealBadge}
+              </div>
+            ) : null}
           </motion.div>
         ),
       },
@@ -130,7 +157,7 @@ export function StoryPlayer({
         theme: "gifts-slide",
         node: (
           <motion.div initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.45 }}>
-            <p className="eyebrow" style={{ color: "#54d38a", margin: 0 }}>Статистика вечера</p>
+            <p className="eyebrow" style={{ color: "#54d38a", margin: 0 }}>{t.eveningStats}</p>
             <motion.h2
               className="display"
               style={{ fontSize: 58, margin: "8px 0 2px" }}
@@ -140,31 +167,31 @@ export function StoryPlayer({
             >
               {story.stats.members}
             </motion.h2>
-            <p style={{ color: "rgba(255,255,255,0.84)", margin: 0 }}>{memberWord} в обмене</p>
+            <p style={{ color: "rgba(255,255,255,0.84)", margin: 0 }}>{memberWord} {t.inExchange}</p>
             <div style={{ marginTop: 22, display: "grid", gap: 7, color: "rgba(255,255,255,0.9)", fontSize: 15 }}>
-              <div>Куплено: <strong>{story.stats.bought} {giftWord}</strong></div>
-              <div>Получено: <strong>{story.stats.received}</strong></div>
-              <div>Тайная связь: <strong>{story.stats.messages} {msgWord}</strong></div>
-              <div>В вишлистах: <strong>{story.stats.wishes} {wishWord}</strong></div>
-              <div>Бюджет: <strong>{formatKzt(story.group.budget_kzt)}</strong></div>
+              <div>{t.boughtLabel} <strong>{story.stats.bought} {giftWord}</strong></div>
+              <div>{t.receivedLabel} <strong>{story.stats.received}</strong></div>
+              <div>{t.secretChatLabel} <strong>{story.stats.messages} {msgWord}</strong></div>
+              <div>{t.inWishlistsLabel} <strong>{story.stats.wishes} {wishWord}</strong></div>
+              <div>{t.budgetPrefix}: <strong>{formatKzt(story.group.budget_kzt, locale)}</strong></div>
             </div>
           </motion.div>
         ),
       },
     ];
     story.pairs.forEach((pair, pairIdx) => {
-      const giver = safeName(pair.giver);
-      const recipient = safeName(pair.recipient);
+      const giver = safeName(pair.giver, pairIdx + 1, locale);
+      const recipient = safeName(pair.recipient, pairIdx + 1, locale);
       cards.push({
         key: `${giver}-${recipient}-${pairIdx}`,
         theme: pairIdx % 2 === 0 ? "tree-slide" : "ginger-slide",
         node: (
           <motion.div initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
             <p className="eyebrow" style={{ color: "#f3c15a", margin: 0 }}>
-              Пара {pairIdx + 1} из {story.pairs.length}
+              {t.pairOf(pairIdx + 1, story.pairs.length)}
             </p>
             <h2 className="display" style={{ fontSize: 30, margin: "12px 0 0" }}>{giver}</h2>
-            <p style={{ color: "rgba(255,255,255,0.72)", margin: "4px 0" }}>дарит подарок</p>
+            <p style={{ color: "rgba(255,255,255,0.72)", margin: "4px 0" }}>{t.giftsTo}</p>
             <h2 className="display" style={{ fontSize: 30, margin: "0 0 14px", color: "#ef6e73" }}>{recipient}</h2>
             {pair.gift_image ? (
               <motion.img
@@ -190,19 +217,19 @@ export function StoryPlayer({
       node: (
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.45 }}>
           <Confetti />
-          <p className="eyebrow" style={{ color: "#54d38a", margin: 0 }}>Финал</p>
-          <h2 className="display" style={{ fontSize: 34, margin: "10px 0 8px" }}>Спасибо за праздник</h2>
+          <p className="eyebrow" style={{ color: "#54d38a", margin: 0 }}>{t.finalEyebrow}</p>
+          <h2 className="display" style={{ fontSize: 34, margin: "10px 0 8px" }}>{t.thanksForParty}</h2>
           <p style={{ color: "rgba(255,255,255,0.84)", margin: "0 0 18px" }}>
-            Успех обмена: {successPct}% · до следующего декабря!
+            {t.exchangeSuccess} {successPct}% · {t.untilNextDec}
           </p>
           <button type="button" className="btn btn-pine" onClick={() => setMode("bento")}>
-            Открыть общую карточку итогов
+            {t.openSummaryCard}
           </button>
         </motion.div>
       ),
     });
     return cards;
-  }, [story, eventDate, giftWord, memberWord, msgWord, wishWord, successPct]);
+  }, [story, eventDate, giftWord, memberWord, msgWord, wishWord, successPct, locale, t]);
 
   useEffect(() => {
     if (mode !== "slides" || paused || index >= slides.length - 1) return;
@@ -237,20 +264,25 @@ export function StoryPlayer({
 
   if (mode === "slides") {
     return (
-      <div className="story" role="dialog" aria-label="История вечера">
+      <div className="story" role="dialog" aria-label={t.eveningStory}>
         <div className="between" style={{ marginBottom: 10 }}>
-          <button type="button" className="chip" style={{ background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.2)" }} onClick={toggleMusic}>
+          <button
+            type="button"
+            className="chip"
+            style={{ background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.2)" }}
+            onClick={toggleMusic}
+          >
             <span className="row" style={{ gap: 6 }}>
               <MiniMusicIcon active={musicOn} />
-              <span>{musicOn ? "Музыка вкл" : "Включить музыку"}</span>
+              <span>{musicOn ? t.musicOn : t.musicEnable}</span>
             </span>
           </button>
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="linkish" onClick={() => setPaused((p) => !p)}>
-              {paused ? "Продолжить" : "Пауза"}
+              {paused ? t.continueBtn : t.pauseBtn}
             </button>
             <button type="button" className="linkish" onClick={() => setMode("bento")}>
-              Все итоги
+              {t.allSummaryBtn}
             </button>
           </div>
         </div>
@@ -265,7 +297,7 @@ export function StoryPlayer({
                   key={`fill-${index}-${paused}`}
                   className="story-bar-fill"
                   initial={{ width: "0%" }}
-                  animate={{ width: paused || index === slides.length - 1 ? "100%" : "100%" }}
+                  animate={{ width: "100%" }}
                   transition={{ duration: paused || index === slides.length - 1 ? 0 : SLIDE_MS / 1000, ease: "linear" }}
                 />
               ) : null}
@@ -303,10 +335,10 @@ export function StoryPlayer({
 
         <div className="story-actions">
           <button type="button" className="btn btn-ghost" disabled={index === 0} onClick={() => go(index - 1)}>
-            Назад
+            {t.back}
           </button>
           <button type="button" className="btn btn-gold" onClick={() => (index === slides.length - 1 ? share() : go(index + 1))}>
-            {index === slides.length - 1 ? "Поделиться Wrapped" : "Дальше"}
+            {index === slides.length - 1 ? t.shareWrapped : t.nextBtn}
           </button>
         </div>
       </div>
@@ -316,10 +348,15 @@ export function StoryPlayer({
   return (
     <div className="wrapped-wrap">
       <div className="between" style={{ marginBottom: 4 }}>
-        <button type="button" className="chip" style={{ background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.2)" }} onClick={toggleMusic}>
+        <button
+          type="button"
+          className="chip"
+          style={{ background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.2)" }}
+          onClick={toggleMusic}
+        >
           <span className="row" style={{ gap: 6 }}>
             <MiniMusicIcon active={musicOn} />
-            <span>{musicOn ? "Музыка вкл" : "Включить музыку"}</span>
+            <span>{musicOn ? t.musicOn : t.musicEnable}</span>
           </span>
         </button>
         <button
@@ -331,17 +368,18 @@ export function StoryPlayer({
             setMode("slides");
           }}
         >
-          Запустить карусель
+          {t.startCarousel}
         </button>
       </div>
 
       <section className="wrapped-hero">
         <h1 className="wrapped-hero-title">
-          Тайный Санта
+          {t.appTitle}
           <span className="wrapped-hero-accent">Wrapped</span>
         </h1>
         <p style={{ margin: "6px 0 0", fontSize: 13, color: "rgba(255, 255, 255, 0.8)" }}>
-          {story.group.name} · раскрыто {eventDate}
+          {story.group.name} · {t.revealedPrefix} {eventDate}
+          {story.group.early_reveal ? ` · ${t.earlyRevealBadge}` : ""}
         </p>
       </section>
 
@@ -349,55 +387,55 @@ export function StoryPlayer({
         <div className="w-card w-card-emerald">
           <div className="w-label">
             <MiniGiftIcon />
-            <span>{pluralize(story.stats.members, "Участник", "Участника", "Участников")}</span>
+            <span>{pluralize(story.stats.members, "Участник", "Участника", "Участников", locale, "Қатысушы", ["Participant", "Participants"])}</span>
           </div>
           <div>
             <div className="w-num">{story.stats.members}</div>
-            <div className="w-sub">Бюджет {formatKzt(story.group.budget_kzt)}</div>
+            <div className="w-sub">{t.budgetPrefix} {formatKzt(story.group.budget_kzt, locale)}</div>
           </div>
         </div>
 
         <div className="w-card w-card-gifts">
           <div className="w-label">
             <MiniGiftIcon />
-            <span>Куплено</span>
+            <span>{t.boughtShort}</span>
           </div>
           <div>
             <div className="w-num">{story.stats.bought}</div>
-            <div className="w-sub">{giftWord} из {story.stats.members}</div>
+            <div className="w-sub">{giftWord} {t.ofWord} {story.stats.members}</div>
           </div>
         </div>
 
         <div className="w-card w-card-tree">
           <div className="w-label">
             <MiniStarIcon />
-            <span>Тайная связь</span>
+            <span>{t.secretChatLabel.replace(":", "")}</span>
           </div>
           <div>
             <div className="w-num">{story.stats.messages}</div>
-            <div className="w-sub">{msgWord} в чате и эльфе</div>
+            <div className="w-sub">{msgWord} {t.inChatAndElf}</div>
           </div>
         </div>
 
         <div className="w-card w-card-ginger">
           <div className="w-label">
             <MiniChartIcon />
-            <span>Вишлисты</span>
+            <span>{t.wishlistsShort}</span>
           </div>
           <div>
             <div className="w-num">{story.stats.wishes}</div>
-            <div className="w-sub">{wishWord} в группе</div>
+            <div className="w-sub">{wishWord} {t.inGroupShort}</div>
           </div>
         </div>
 
         <div className="w-card w-card-emerald">
           <div className="w-label">
             <MiniChartIcon />
-            <span>Успех обмена</span>
+            <span>{t.exchangeSuccess.replace(":", "")}</span>
           </div>
           <div>
             <div className="w-num">{successPct}%</div>
-            <div className="w-sub">Получили: {story.stats.received} из {story.stats.members} {memberGenitive}</div>
+            <div className="w-sub">{t.receivedShort} {story.stats.received} {t.ofWord} {story.stats.members} {memberGenitive}</div>
             <div className="w-bar-track">
               <div className="w-bar-fill" style={{ width: `${Math.min(100, successPct)}%` }} />
             </div>
@@ -407,18 +445,18 @@ export function StoryPlayer({
         <div className="w-card w-card-crimson">
           <div className="w-label">
             <MiniHeartIcon />
-            <span>Итог вечера</span>
+            <span>{t.resultsEyebrow}</span>
           </div>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.25 }}>Спасибо за обмен!</div>
-            <div className="w-sub" style={{ marginTop: 4 }}>Вручение: {formatDay(story.group.gift_date)}</div>
+            <div style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.25 }}>{t.thanksExchange}</div>
+            <div className="w-sub" style={{ marginTop: 4 }}>{t.giftDatePrefix} {formatDay(story.group.gift_date, locale)}</div>
           </div>
         </div>
       </div>
 
       {story.pairs.length > 0 ? (
         <section className="w-pairs-card">
-          <strong style={{ fontSize: 15, display: "block", marginBottom: 8 }}>Кто кому дарил</strong>
+          <strong style={{ fontSize: 15, display: "block", marginBottom: 8 }}>{t.whoGiftedWho}</strong>
           {story.pairs.map((pair, idx) => (
             <div key={`${pair.giver}-${pair.recipient}-${idx}`} className="w-pair-row">
               {pair.gift_image ? (
@@ -430,7 +468,7 @@ export function StoryPlayer({
               ) : null}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>
-                  {safeName(pair.giver)} → {safeName(pair.recipient)}
+                  {safeName(pair.giver, idx + 1, locale)} → {safeName(pair.recipient, idx + 1, locale)}
                 </div>
                 {pair.gift_title ? (
                   <div className="w-sub" style={{ marginTop: 2 }}>{pair.gift_title}</div>
@@ -448,11 +486,11 @@ export function StoryPlayer({
 
       <button type="button" className="btn btn-pine" onClick={share}>
         <IconShare />
-        Поделиться Wrapped
+        {t.shareWrapped}
       </button>
 
       {onClose ? (
-        <button type="button" className="linkish story-close" onClick={onClose}>Закрыть</button>
+        <button type="button" className="linkish story-close" onClick={onClose}>{t.close}</button>
       ) : null}
     </div>
   );

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { StoryPlayer, type StoryData } from "../components/Story";
-import { api } from "../lib/api";
-import { supabase, withRetry } from "../lib/supabase";
 import { Top, useToast } from "../components/ui";
+import { api } from "../lib/api";
+import { useI18n } from "../lib/i18n";
+import { supabase, withRetry } from "../lib/supabase";
 
 export function StoryPage() {
   const { id = "" } = useParams();
+  const { t } = useI18n();
   const toast = useToast();
   const [story, setStory] = useState<StoryData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +21,7 @@ export function StoryPage() {
         if (alive) setStory(data);
         return;
       } catch {
-        // Fallback to SQL RPC if API fails
+        // Fallback to SQL RPC
       }
       if (!supabase) return;
       const { data, error: rpcError } = await withRetry(() => supabase!.rpc("reveal_story", { p_group_id: id }));
@@ -27,7 +29,7 @@ export function StoryPage() {
       if (rpcError) setError(rpcError.message);
       else setStory(data as StoryData);
     }
-    loadStory();
+    void loadStory();
     return () => {
       alive = false;
     };
@@ -43,7 +45,7 @@ export function StoryPage() {
     const link = `${window.location.origin}/s/${data}`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: `${story?.group.name ?? "Тайный Санта"} Wrapped`, url: link });
+        await navigator.share({ title: `${story?.group.name ?? t.appTitle} Wrapped`, url: link });
         return;
       } catch {
         // fall through to copy
@@ -51,7 +53,7 @@ export function StoryPage() {
     }
     try {
       await navigator.clipboard.writeText(link);
-      toast("Ссылка на Wrapped скопирована");
+      toast(t.storyCopiedToast);
     } catch {
       toast(link);
     }
@@ -70,7 +72,7 @@ export function StoryPage() {
       <main className="screen">
         <Top title="Wrapped" back />
         <div className="card-soft">
-          <p className="muted-light">Собираем ваш Wrapped…</p>
+          <p className="muted-light">{t.storyLoading}</p>
         </div>
       </main>
     );
@@ -86,6 +88,7 @@ export function StoryPage() {
 
 export function PublicStoryPage() {
   const { token = "" } = useParams();
+  const { t } = useI18n();
   const [story, setStory] = useState<StoryData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,14 +115,14 @@ export function PublicStoryPage() {
       if (rpcError) setError(rpcError.message);
       else setStory(data as StoryData);
     }
-    loadPublic();
+    void loadPublic();
     return () => {
       alive = false;
     };
   }, [token]);
 
   if (error) return <main className="screen"><div className="banner">{error}</div></main>;
-  if (!story) return <main className="screen"><div className="card-soft"><p className="muted-light">Открываем Wrapped…</p></div></main>;
+  if (!story) return <main className="screen"><div className="card-soft"><p className="muted-light">{t.storyOpening}</p></div></main>;
   return (
     <main className="screen">
       <StoryPlayer story={story} />

@@ -37,6 +37,32 @@ export function wildberriesArticle(url: string): string | null {
   return match?.[1] ?? null;
 }
 
+export function ozonProductPath(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const match = parsed.pathname.match(/\/product\/([^/?#]+)/i);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function titleFromProductSlug(url: URL, source: ParsedProduct["source"]): string | null {
+  let slug: string | null = null;
+  if (source === "kaspi") {
+    const match = url.pathname.match(/\/shop\/p\/([a-z0-9-]+?)(?:-\d+)?\/?$/i);
+    slug = match?.[1] ?? null;
+  } else if (source === "ozon") {
+    const match = url.pathname.match(/\/product\/([a-z0-9-]+?)(?:-\d+)?\/?$/i);
+    slug = match?.[1] ?? null;
+  }
+  if (!slug) return null;
+  const words = slug.split("-").filter((w) => Boolean(w) && !/^\d+$/.test(w)).slice(0, 7);
+  if (!words.length) return null;
+  const joined = words.join(" ");
+  return joined.charAt(0).toUpperCase() + joined.slice(1);
+}
+
 export function parseWildberriesCard(payload: unknown): { title: string | null; amount: number | null } {
   const products = (payload as { data?: { products?: unknown[] } })?.data?.products;
   const product = Array.isArray(products) ? (products[0] as Record<string, unknown> | undefined) : undefined;

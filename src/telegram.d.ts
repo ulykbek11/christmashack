@@ -8,7 +8,7 @@ declare global {
         expand: () => void;
         initData: string;
         colorScheme?: "light" | "dark";
-        initDataUnsafe?: { start_param?: string; user?: { id?: number; first_name?: string } };
+        initDataUnsafe?: { start_param?: string; user?: { id?: number; first_name?: string; language_code?: string } };
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;
         openTelegramLink?: (url: string) => void;

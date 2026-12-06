@@ -4,6 +4,7 @@ import {
   assertPublicHttpsUrl,
   parseProductHtml,
   parseWildberriesCard,
+  titleFromProductSlug,
   wildberriesArticle,
 } from "../shared/marketplace";
 import { fallbackGiftIdeas } from "../shared/ideas";
@@ -51,6 +52,15 @@ describe("marketplace parsing", () => {
     expect(parsed.title).toBe("Love Кружка");
     expect(parsed.amount).toBe(899);
     expect(toKzt(899, "RUB", 5)).toBe(4495);
+  });
+
+  it("extracts fallback titles from Kaspi and Ozon slugs", () => {
+    expect(titleFromProductSlug(new URL("https://kaspi.kz/shop/p/sony-wh-1000xm5-chernyi-104856734/"), "kaspi")).toBe(
+      "Sony wh 1000xm5 chernyi",
+    );
+    expect(titleFromProductSlug(new URL("https://www.ozon.ru/product/teplyy-pled-novogodnij-987654321/"), "ozon")).toBe(
+      "Teplyy pled novogodnij",
+    );
   });
 
   it("rejects non-public urls", () => {

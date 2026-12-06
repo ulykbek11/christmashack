@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { httpError } from "./http.js";
+import { BOT_TEXT, resolveUserLocale } from "./i18n.js";
 import { notifyNewMessage } from "./notify.js";
 import { sendTelegramMessage } from "./telegram-api.js";
 
@@ -22,27 +23,34 @@ export async function askElf(db: SupabaseClient, actorId: string, assignmentId: 
     .single();
   if (error || !row) throw httpError(500, "Эльф не записал вопрос");
 
-  // Mirror the Elf question into the anonymous chat so both parties see it there and Wrapped counts it accurately.
+  const recipientLocale = await resolveUserLocale(db, assignment.recipient_id as string);
+  const rt = BOT_TEXT[recipientLocale];
+
+  // Mirror into anonymous chat so both parties see it there and Wrapped counts it accurately.
   await db.from("messages").insert({
     group_id: assignment.group_id,
     assignment_id: assignmentId,
-    body: `Вопрос через Эльфа: «${clean}»`,
+    body: BOT_TEXT.ru.elfQuestionPrefix(clean),
     from_giver: true,
     kind: "elf",
   });
 
-  const { data: secret } = await db.from("profile_secrets").select("telegram_id").eq("user_id", assignment.recipient_id).maybeSingle();
+  const { data: secret } = await db
+    .from("profile_secrets")
+    .select("telegram_id")
+    .eq("user_id", assignment.recipient_id)
+    .maybeSingle();
   if (secret?.telegram_id) {
     const messageId = await sendTelegramMessage(
       secret.telegram_id as string,
       [
-        "Эльф-разведчик шепчет.",
+        rt.elfWhisperTitle,
         "",
-        `Кто-то из группы «${group?.name || "Тайный Санта"}» готовит сюрприз и просит узнать:`,
+        rt.elfWhisperIntro((group?.name as string | null) || "Secret Santa"),
         "",
         `«${clean}»`,
         "",
-        "Ответьте на это сообщение. Эльф не скажет, кто спросил.",
+        rt.elfWhisperFooter,
       ].join("\n"),
     );
     if (messageId) await db.from("elf_questions").update({ telegram_message_id: String(messageId) }).eq("id", row.id);
@@ -76,7 +84,7 @@ export async function answerElf(db: SupabaseClient, actorId: string, questionId:
     .insert({
       group_id: question.group_id,
       assignment_id: question.assignment_id,
-      body: `Эльф передал ответ: ${clean}`,
+      body: BOT_TEXT.ru.elfAnswerPrefix(clean),
       from_giver: false,
       kind: "elf",
     })

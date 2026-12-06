@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { normalizeLocale } from "../shared/i18n";
 import { telegramDisplayName, verifyTelegramInitData } from "../shared/telegram";
 
 const TOKEN = "123456:TEST_TOKEN";
@@ -67,5 +68,13 @@ describe("verifyTelegramInitData", () => {
     expect(telegramDisplayName({ id: 987654, first_name: ".", username: "santa_tester" })).toBe("@santa_tester");
     expect(telegramDisplayName({ id: 987654, first_name: "." })).toBe("Участник 7654");
     expect(telegramDisplayName({ id: 12, first_name: " ", last_name: "---" })).toBe("Участник 12");
+  });
+
+  it("normalizes Telegram language_code to supported kk/ru/en locales", () => {
+    expect(normalizeLocale("kk-KZ")).toBe("kk");
+    expect(normalizeLocale("kz")).toBe("kk");
+    expect(normalizeLocale("en-US")).toBe("en");
+    expect(normalizeLocale("ru")).toBe("ru");
+    expect(normalizeLocale("fr")).toBe("ru");
   });
 });
