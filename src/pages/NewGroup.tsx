@@ -1,9 +1,9 @@
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { formatKzt, giftDefault, shiftDays } from "../lib/format";
-import { useI18n } from "../lib/i18n";
-import { supabase } from "../lib/supabase";
 import { Gift3D, GiftDivider, Top } from "../components/ui";
+import { api } from "../lib/api";
+import { formatKzt, giftDefault, shiftDays, todayAlmaty } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 const CHIPS = [5000, 10000, 15000, 20000];
 
@@ -21,26 +21,42 @@ export function NewGroupPage() {
 
   const parsedBudget = Number(budgetText.replace(/\s+/g, ""));
   const validBudget = Number.isInteger(parsedBudget) && parsedBudget >= 100 && parsedBudget <= 100000000;
+  const minToday = todayAlmaty();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!supabase) return;
     if (!validBudget) {
       setError(t.budgetInvalid);
       return;
     }
+    const cleanGiftDate = giftDate.trim();
+    const cleanDrawDate = drawDate.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanGiftDate) || (!manualDraw && !/^\d{4}-\d{2}-\d{2}$/.test(cleanDrawDate))) {
+      setError(t.datesInvalid);
+      return;
+    }
+    if (!manualDraw && cleanDrawDate > cleanGiftDate) {
+      setError(t.datesInvalid);
+      return;
+    }
+
     setBusy(true);
     setError(null);
-    const { data, error: createError } = await supabase.rpc("create_group", {
-      p_name: name.trim(),
-      p_budget_kzt: parsedBudget,
-      p_draw_at: manualDraw ? null : `${drawDate}T09:00:00+05:00`,
-      p_gift_date: giftDate,
-      p_wishlist_deadline: drawDate,
-    });
-    setBusy(false);
-    if (createError) setError(createError.message);
-    else navigate(`/g/${data}`, { replace: true });
+    try {
+      const created = await api<{ ok: true; groupId: string }>("/api/groups/new/draw", {
+        action: "create_group",
+        name: name.trim(),
+        budgetKzt: parsedBudget,
+        drawAt: manualDraw ? null : `${cleanDrawDate}T09:00:00+05:00`,
+        giftDate: cleanGiftDate,
+        wishlistDeadline: manualDraw ? null : cleanDrawDate,
+      });
+      navigate(`/g/${created.groupId}`, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.retry);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -105,7 +121,8 @@ export function NewGroupPage() {
               <div>
                 <div style={{ fontSize: 13.5, fontWeight: 600 }}>{t.exchangeDates}</div>
                 <div className="muted" style={{ marginTop: 2 }}>
-                  {t.drawLabel} {manualDraw ? t.drawManual : drawDate.split("-").reverse().join(".")} · {t.giftLabel} {giftDate.split("-").reverse().join(".")}
+                  {t.drawLabel} {manualDraw ? t.drawManual : drawDate ? drawDate.split("-").reverse().join(".") : "—"} · {t.giftLabel}{" "}
+                  {giftDate ? giftDate.split("-").reverse().join(".") : "—"}
                 </div>
               </div>
               <button type="button" className="linkish" onClick={() => setDatesOpen((open) => !open)}>
@@ -126,12 +143,25 @@ export function NewGroupPage() {
                 {!manualDraw ? (
                   <label className="field">
                     <span>{t.autoDrawDateLabel}</span>
-                    <input type="date" required value={drawDate} onChange={(event) => setDrawDate(event.target.value)} />
+                    <input
+                      type="date"
+                      required
+                      min={minToday}
+                      max={giftDate || undefined}
+                      value={drawDate}
+                      onChange={(event) => setDrawDate(event.target.value)}
+                    />
                   </label>
                 ) : null}
                 <label className="field">
                   <span>{t.giftDateLabel}</span>
-                  <input type="date" required value={giftDate} onChange={(event) => setGiftDate(event.target.value)} />
+                  <input
+                    type="date"
+                    required
+                    min={minToday}
+                    value={giftDate}
+                    onChange={(event) => setGiftDate(event.target.value)}
+                  />
                 </label>
               </div>
             ) : null}

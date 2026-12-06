@@ -8,6 +8,7 @@ import {
 } from "../../../server/delivery.js";
 import {
   buildStoryServer,
+  createGroupServer,
   getFairInfo,
   getSantaMeta,
   joinGroupServer,
@@ -58,6 +59,11 @@ export default handler(async (req, res) => {
     targetUserId?: string;
     status?: "pledged" | "paid";
     isClosed?: boolean;
+    name?: string;
+    budgetKzt?: number;
+    drawAt?: string | null;
+    giftDate?: string;
+    wishlistDeadline?: string | null;
   }>(req);
 
   if (body.action === "public_story") {
@@ -68,6 +74,19 @@ export default handler(async (req, res) => {
   }
 
   const user = await requireUser(req);
+
+  if (body.action === "create_group") {
+    const created = await createGroupServer(admin(), user.id, {
+      name: body.name,
+      budgetKzt: body.budgetKzt,
+      drawAt: body.drawAt,
+      giftDate: body.giftDate,
+      wishlistDeadline: body.wishlistDeadline,
+    });
+    res.status(200).json(created);
+    return;
+  }
+
   const groupId = queryParam(req, "groupId");
 
   if (body.action === "dgis_search") {

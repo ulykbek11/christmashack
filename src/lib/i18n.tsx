@@ -89,6 +89,7 @@ const UI_STRINGS = {
     autoDrawDateLabel: "Дата автожеребьёвки (необязательно)",
     manualDrawToggle: "Провести жеребьёвку вручную (без таймера)",
     giftDateLabel: "Дата вручения подарков",
+    datesInvalid: "Проверьте дату вручения и дату жеребьёвки (жеребьёвка не позже вручения)",
     creatingGroup: "Создаём группу…",
     // Profile
     profileSaved: "Профиль сохранён",
@@ -443,6 +444,7 @@ const UI_STRINGS = {
     autoDrawDateLabel: "Автожеребе күні (міндетті емес)",
     manualDrawToggle: "Жеребені қолмен өткізу (таймерсіз)",
     giftDateLabel: "Сыйлық тапсыру күні",
+    datesInvalid: "Тапсыру күні мен жеребе күнін тексеріңіз (жеребе тапсырудан кеш болмауы керек)",
     creatingGroup: "Топ құрылуда…",
     profileSaved: "Профиль сақталды",
     telegramAccount: "Telegram аккаунты",
@@ -790,6 +792,7 @@ const UI_STRINGS = {
     autoDrawDateLabel: "Auto-draw date (optional)",
     manualDrawToggle: "Run draw manually (no timer)",
     giftDateLabel: "Gift exchange date",
+    datesInvalid: "Check the exchange and draw dates (draw cannot be after exchange)",
     creatingGroup: "Creating group…",
     profileSaved: "Profile saved",
     telegramAccount: "Telegram account",

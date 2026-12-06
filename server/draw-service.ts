@@ -479,6 +479,69 @@ export async function setAssignmentStatusServer(
   return { ok: true };
 }
 
+export async function createGroupServer(
+  db: SupabaseClient,
+  actorId: string,
+  input: {
+    name?: string;
+    budgetKzt?: number;
+    drawAt?: string | null;
+    giftDate?: string;
+    wishlistDeadline?: string | null;
+  },
+): Promise<{ ok: true; groupId: string }> {
+  const name = (input.name ?? "").trim();
+  if (name.length < 2 || name.length > 80) {
+    throw httpError(400, "Дайте группе название от 2 символов");
+  }
+  const budgetKzt = Math.round(Number(input.budgetKzt ?? 0));
+  if (!Number.isInteger(budgetKzt) || budgetKzt < 100 || budgetKzt > 100_000_000) {
+    throw httpError(400, "Укажите бюджет от 100 ₸");
+  }
+  const giftDate = (input.giftDate ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(giftDate)) {
+    throw httpError(400, "Укажите дату вручения подарков");
+  }
+
+  const rawDrawAt = typeof input.drawAt === "string" ? input.drawAt.trim() : null;
+  const drawAt = rawDrawAt ? rawDrawAt : null;
+  if (drawAt) {
+    const drawDay = drawAt.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(drawDay) || Number.isNaN(Date.parse(drawAt))) {
+      throw httpError(400, "Неверная дата автожеребьёвки");
+    }
+    if (drawDay > giftDate) {
+      throw httpError(400, "Жеребьёвка не может быть позже даты вручения");
+    }
+  }
+
+  const rawDeadline = typeof input.wishlistDeadline === "string" ? input.wishlistDeadline.trim() : null;
+  const wishlistDeadline = rawDeadline && /^\d{4}-\d{2}-\d{2}$/.test(rawDeadline) ? rawDeadline : null;
+  if (wishlistDeadline && wishlistDeadline > giftDate) {
+    throw httpError(400, "Дедлайн вишлиста не позже даты вручения");
+  }
+
+  const { data: created, error } = await db
+    .from("groups")
+    .insert({
+      name,
+      budget_kzt: budgetKzt,
+      draw_at: drawAt,
+      gift_date: giftDate,
+      wishlist_deadline: wishlistDeadline,
+      organizer_id: actorId,
+      is_demo: false,
+      invite_code: null,
+    })
+    .select("id")
+    .single();
+  if (error || !created?.id) {
+    throw httpError(500, error?.message || "Не удалось создать группу");
+  }
+
+  return { ok: true, groupId: created.id as string };
+}
+
 export async function joinGroupServer(db: SupabaseClient, actorId: string, rawCode: string): Promise<{ groupId: string }> {
   const clean = rawCode.trim().toUpperCase();
   if (clean.length < 4) throw httpError(400, "Введите код приглашения");

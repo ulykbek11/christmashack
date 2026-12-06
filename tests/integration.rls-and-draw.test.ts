@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { getMyDelivery, getRecipientDelivery, markGiftShipped, saveMyDelivery } from "../server/delivery";
-import { getFairInfo, performDraw, revealGroup } from "../server/draw-service";
+import { createGroupServer, getFairInfo, performDraw, revealGroup } from "../server/draw-service";
 import { createGroupPool, deleteGroupPool, pledgeGroupPool, setPoolContributionStatus, toggleGroupPoolClosed } from "../server/pool";
 import { uploadGiftPhoto } from "../server/storage";
 import { buildGroupNameMap } from "../shared/names";
@@ -132,28 +132,49 @@ function createRlsTestHarness() {
 
     async function exec(): Promise<{ data: TableRow[]; error: { message: string } | null }> {
       if (pendingInsert) {
+        const insertedRows: TableRow[] = [];
         for (const item of pendingInsert) {
           if (table === "group_fairness" && isUpsert) {
             const idx = tables.group_fairness.findIndex((r) => r.group_id === item.group_id);
-            if (idx >= 0) tables.group_fairness[idx] = { ...tables.group_fairness[idx], ...item };
-            else tables.group_fairness.push({ ...item });
+            if (idx >= 0) {
+              tables.group_fairness[idx] = { ...tables.group_fairness[idx], ...item };
+              insertedRows.push(tables.group_fairness[idx]);
+            } else {
+              const row = { ...item };
+              tables.group_fairness.push(row);
+              insertedRows.push(row);
+            }
           } else if (table === "group_delivery_preferences" && isUpsert) {
             const idx = tables.group_delivery_preferences.findIndex(
               (r) => r.group_id === item.group_id && r.user_id === item.user_id,
             );
-            if (idx >= 0) tables.group_delivery_preferences[idx] = { ...tables.group_delivery_preferences[idx], ...item };
-            else tables.group_delivery_preferences.push({ id: item.id ?? randomUUID(), ...item });
+            if (idx >= 0) {
+              tables.group_delivery_preferences[idx] = { ...tables.group_delivery_preferences[idx], ...item };
+              insertedRows.push(tables.group_delivery_preferences[idx]);
+            } else {
+              const row = { id: item.id ?? randomUUID(), ...item };
+              tables.group_delivery_preferences.push(row);
+              insertedRows.push(row);
+            }
           } else if (table === "group_pool_contributions" && isUpsert) {
             const idx = tables.group_pool_contributions.findIndex(
               (r) => r.pool_id === item.pool_id && r.user_id === item.user_id,
             );
-            if (idx >= 0) tables.group_pool_contributions[idx] = { ...tables.group_pool_contributions[idx], ...item };
-            else tables.group_pool_contributions.push({ id: item.id ?? randomUUID(), ...item });
+            if (idx >= 0) {
+              tables.group_pool_contributions[idx] = { ...tables.group_pool_contributions[idx], ...item };
+              insertedRows.push(tables.group_pool_contributions[idx]);
+            } else {
+              const row = { id: item.id ?? randomUUID(), ...item };
+              tables.group_pool_contributions.push(row);
+              insertedRows.push(row);
+            }
           } else {
-            tables[table].push({ id: item.id ?? randomUUID(), ...item });
+            const row = { id: item.id ?? randomUUID(), ...item };
+            tables[table].push(row);
+            insertedRows.push(row);
           }
         }
-        return { data: pendingInsert, error: null };
+        return { data: insertedRows, error: null };
       }
       if (pendingDelete) {
         const deleted = tables[table].filter((row) => filters.every((f) => f(row)));
@@ -510,6 +531,33 @@ describe("integration: RLS isolation, apply_draw exclusions & IMPOSSIBLE, early_
 
     const afterDelete = await deleteGroupPool(h.service, gid, mem, poolId);
     expect(afterDelete).toHaveLength(0);
+  });
+
+  it("creates group with manual draw (null drawAt) and rejects invalid dates", async () => {
+    const h = createRlsTestHarness();
+    const org = "u-neworg";
+    h.tables.profiles.push({ id: org, display_name: "Org", locale: "ru" });
+
+    const created = await createGroupServer(h.service, org, {
+      name: "Тест 2",
+      budgetKzt: 10000,
+      drawAt: null,
+      giftDate: "2026-12-31",
+      wishlistDeadline: "",
+    });
+    expect(created.ok).toBe(true);
+    expect(h.tables.groups).toHaveLength(1);
+    expect(h.tables.groups[0].draw_at).toBeNull();
+    expect(h.tables.groups[0].wishlist_deadline).toBeNull();
+
+    await expect(
+      createGroupServer(h.service, org, {
+        name: "Bad Dates",
+        budgetKzt: 10000,
+        drawAt: "2027-01-05T09:00:00+05:00",
+        giftDate: "2026-12-31",
+      }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 });
 
