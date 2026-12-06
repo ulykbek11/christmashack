@@ -1,4 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isMeaningfulName, sanitizeDisplayName } from "./names.js";
+
+export { fallbackMemberName, isMeaningfulName, sanitizeDisplayName } from "./names.js";
 
 export type TelegramWebAppUser = {
   id: number;
@@ -77,8 +80,6 @@ export function verifyTelegramInitData(
 }
 
 export function telegramDisplayName(user: TelegramWebAppUser): string {
-  const full = [user.first_name, user.last_name].filter(Boolean).join(" ").trim();
-  if (full) return full.slice(0, 80);
-  if (user.username) return user.username.slice(0, 80);
-  return "Участник";
+  const full = [user.first_name, user.last_name].filter((part) => isMeaningfulName(part)).join(" ").trim();
+  return sanitizeDisplayName(full || null, user.username, user.id);
 }

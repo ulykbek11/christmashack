@@ -1,76 +1,82 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Avatar, Gift3D } from "./ui";
+import { safeName } from "../lib/format";
 import { haptic } from "../lib/haptics";
 
 export function Ceremony({
   name,
   avatar,
+  recipientId,
   onDone,
 }: {
   name: string;
   avatar?: string | null;
+  recipientId?: string;
   onDone: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [flipped, setFlipped] = useState(false);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const displayName = safeName(name, recipientId);
 
   useEffect(() => {
     if (reduce) {
-      setOpen(true);
+      setFlipped(true);
       haptic("success");
       return;
     }
     haptic("medium");
     const timer = window.setTimeout(() => {
       haptic("heavy");
-      setOpen(true);
+      setFlipped(true);
       haptic("success");
-    }, 1500);
+    }, 1100);
     return () => window.clearTimeout(timer);
   }, [reduce]);
 
   return (
     <div className="ceremony" role="dialog" aria-label="Жеребьёвка">
-      <AnimatePresence mode="wait">
-        {!open ? (
-          <motion.div
-            key="seal"
-            style={{ textAlign: "center" }}
-            initial={{ scale: 0.86, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 1.15, opacity: 0 }}
-            transition={{ duration: 0.8 }}
-          >
-            <motion.div
-              className="seal"
-              animate={{ rotate: [0, -6, 6, -3, 0] }}
-              transition={{ duration: 1.3 }}
-            >
-              <Gift3D size={64} />
-            </motion.div>
-            <p className="muted-light" style={{ marginTop: 18, fontSize: 15 }}>Жеребьёвка…</p>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="card"
-            className="envelope"
-            initial={reduce ? false : { y: 28, opacity: 0, scale: 0.96 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            transition={{ duration: 0.4 }}
-          >
+      <div className="flip-scene">
+        <motion.div
+          className="flip-card"
+          onClick={() => setFlipped(true)}
+          animate={{ rotateY: flipped ? 180 : 0 }}
+          transition={reduce ? { duration: 0 } : { duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div className="flip-face flip-front">
+            <Gift3D size={84} />
+            <p className="eyebrow" style={{ marginTop: 18, color: "var(--gold-soft)" }}>
+              Тайный Санта
+            </p>
+            <h2 className="display" style={{ fontSize: 28, color: "#fffdf9", margin: "8px 0 6px" }}>
+              Жеребьёвка готова
+            </h2>
+            <p className="muted-light" style={{ margin: 0 }}>
+              Нажмите, чтобы перевернуть карточку
+            </p>
+          </div>
+
+          <div className="flip-face flip-back">
             <p className="eyebrow" style={{ color: "#8f7041", margin: 0 }}>Вы дарите подарок</p>
-            <div className="row" style={{ justifyContent: "center", marginTop: 18 }}>
-              <Avatar name={name} url={avatar} size={74} />
+            <div style={{ marginTop: 16 }}>
+              {avatar ? (
+                <Avatar name={displayName} url={avatar} size={80} seed={recipientId} />
+              ) : (
+                <div className="character-medallion" style={{ width: 84, height: 84 }}>
+                  <img src="/santa-peek.png" alt="" />
+                </div>
+              )}
             </div>
-            <h2 className="display" style={{ fontSize: 36, margin: "14px 0 6px" }}>{name}</h2>
-            <p style={{ margin: 0 }}>Эту пару видите только вы.</p>
+            <h2 className="display" style={{ fontSize: 34, margin: "14px 0 6px" }}>{displayName}</h2>
+            <p style={{ margin: 0, color: "var(--ink-soft)", fontSize: 14 }}>
+              Эту пару видите только вы.
+            </p>
             <button type="button" className="btn btn-gold" style={{ marginTop: 22 }} onClick={onDone}>
               Открыть вишлист
             </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </motion.div>
+      </div>
       <button type="button" className="linkish" style={{ position: "absolute", bottom: 28 }} onClick={onDone}>
         Пропустить
       </button>

@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { formatDay, formatKzt } from "../lib/format";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { formatDay, formatKzt, pluralize, safeName } from "../lib/format";
+import { holidayMusic } from "../lib/music";
 import { IconShare } from "./ui";
 
 export type StoryData = {
-  group: { name: string; budget_kzt: number; gift_date: string };
+  group: { name: string; budget_kzt: number; gift_date: string; revealed_at?: string | null };
   stats: { members: number; bought: number; received: number; messages: number; wishes: number };
   pairs: {
     giver: string;
@@ -15,7 +16,13 @@ export type StoryData = {
   }[];
 };
 
-type Slide = { key: string; theme: "hero-slide" | "gifts-slide" | "tree-slide" | "ginger-slide"; node: JSX.Element };
+type Slide = {
+  key: string;
+  theme: "hero-slide" | "gifts-slide" | "tree-slide" | "ginger-slide";
+  node: JSX.Element;
+};
+
+const SLIDE_MS = 5500;
 
 function MiniGiftIcon({ color = "#54d38a" }: { color?: string }) {
   return (
@@ -50,10 +57,13 @@ function MiniHeartIcon() {
   );
 }
 
-function MiniPlayIcon() {
+function MiniMusicIcon({ active }: { active: boolean }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M7 5l12 7-12 7V5Z" />
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M9 18V5l12-2v13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="6" cy="18" r="3" stroke="currentColor" strokeWidth="2" />
+      <circle cx="18" cy="16" r="3" stroke="currentColor" strokeWidth="2" />
+      {!active ? <path d="M3 3l18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /> : null}
     </svg>
   );
 }
@@ -67,13 +77,38 @@ export function StoryPlayer({
   onClose?: () => void;
   onShareLink?: () => void;
 }) {
-  const [mode, setMode] = useState<"bento" | "slides">("bento");
+  const [mode, setMode] = useState<"slides" | "bento">("slides");
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      holidayMusic.stop();
+    };
+  }, []);
+
+  function toggleMusic() {
+    if (musicOn) {
+      holidayMusic.stop();
+      setMusicOn(false);
+    } else {
+      const ok = holidayMusic.start();
+      setMusicOn(ok);
+    }
+  }
 
   const successPct =
     story.stats.members > 0
       ? Math.round((Math.max(story.stats.received, story.stats.bought) / story.stats.members) * 100)
       : 100;
+
+  const eventDate = story.group.revealed_at ? formatDay(story.group.revealed_at) : formatDay(story.group.gift_date);
+  const giftWord = pluralize(story.stats.bought, "подарок", "подарка", "подарков");
+  const memberWord = pluralize(story.stats.members, "участник", "участника", "участников");
+  const memberGenitive = pluralize(story.stats.members, "участника", "участников", "участников");
+  const wishWord = pluralize(story.stats.wishes, "желание", "желания", "желаний");
+  const msgWord = pluralize(story.stats.messages, "письмо", "письма", "писем");
 
   const slides = useMemo(() => {
     const cards: Slide[] = [
@@ -81,53 +116,71 @@ export function StoryPlayer({
         key: "cover",
         theme: "hero-slide",
         node: (
-          <>
+          <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
             <p className="eyebrow" style={{ color: "#ef6e73", margin: 0 }}>Secret Santa Wrapped</p>
-            <h2 className="display" style={{ fontSize: 38, margin: "10px 0 6px" }}>{story.group.name}</h2>
-            <p style={{ color: "rgba(255,255,255,0.8)", margin: 0 }}>
-              Итоги обмена · {formatDay(story.group.gift_date)}
+            <h2 className="display" style={{ fontSize: 34, margin: "12px 0 8px" }}>{story.group.name}</h2>
+            <p style={{ color: "rgba(255,255,255,0.82)", margin: 0 }}>
+              Итоги вашего обмена · {eventDate}
             </p>
-          </>
+          </motion.div>
         ),
       },
       {
         key: "stats",
         theme: "gifts-slide",
         node: (
-          <>
+          <motion.div initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.45 }}>
             <p className="eyebrow" style={{ color: "#54d38a", margin: 0 }}>Статистика вечера</p>
-            <h2 className="display" style={{ fontSize: 56, margin: "8px 0 2px" }}>{story.stats.members}</h2>
-            <p style={{ color: "rgba(255,255,255,0.82)", margin: 0 }}>участников в обмене</p>
-            <div style={{ marginTop: 22, display: "grid", gap: 6, color: "rgba(255,255,255,0.88)", fontSize: 15 }}>
-              <div>Куплено подарков: <strong>{story.stats.bought}</strong></div>
+            <motion.h2
+              className="display"
+              style={{ fontSize: 58, margin: "8px 0 2px" }}
+              initial={{ scale: 0.7 }}
+              animate={{ scale: 1 }}
+              transition={{ type: "spring", stiffness: 220, damping: 16 }}
+            >
+              {story.stats.members}
+            </motion.h2>
+            <p style={{ color: "rgba(255,255,255,0.84)", margin: 0 }}>{memberWord} в обмене</p>
+            <div style={{ marginTop: 22, display: "grid", gap: 7, color: "rgba(255,255,255,0.9)", fontSize: 15 }}>
+              <div>Куплено: <strong>{story.stats.bought} {giftWord}</strong></div>
               <div>Получено: <strong>{story.stats.received}</strong></div>
-              <div>Сообщений в чатах: <strong>{story.stats.messages}</strong></div>
+              <div>Тайная связь: <strong>{story.stats.messages} {msgWord}</strong></div>
+              <div>В вишлистах: <strong>{story.stats.wishes} {wishWord}</strong></div>
               <div>Бюджет: <strong>{formatKzt(story.group.budget_kzt)}</strong></div>
             </div>
-          </>
+          </motion.div>
         ),
       },
     ];
     story.pairs.forEach((pair, pairIdx) => {
+      const giver = safeName(pair.giver);
+      const recipient = safeName(pair.recipient);
       cards.push({
-        key: `${pair.giver}-${pair.recipient}-${pairIdx}`,
+        key: `${giver}-${recipient}-${pairIdx}`,
         theme: pairIdx % 2 === 0 ? "tree-slide" : "ginger-slide",
         node: (
-          <>
+          <motion.div initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
             <p className="eyebrow" style={{ color: "#f3c15a", margin: 0 }}>
               Пара {pairIdx + 1} из {story.pairs.length}
             </p>
-            <h2 className="display" style={{ fontSize: 32, margin: "12px 0 0" }}>{pair.giver}</h2>
-            <p style={{ color: "rgba(255,255,255,0.7)", margin: "4px 0" }}>дарит подарок</p>
-            <h2 className="display" style={{ fontSize: 32, margin: "0 0 14px", color: "#ef6e73" }}>{pair.recipient}</h2>
+            <h2 className="display" style={{ fontSize: 30, margin: "12px 0 0" }}>{giver}</h2>
+            <p style={{ color: "rgba(255,255,255,0.72)", margin: "4px 0" }}>дарит подарок</p>
+            <h2 className="display" style={{ fontSize: 30, margin: "0 0 14px", color: "#ef6e73" }}>{recipient}</h2>
             {pair.gift_image ? (
-              <img src={pair.gift_image} alt="" style={{ width: "100%", height: 150, objectFit: "cover", borderRadius: 14, marginBottom: 10 }} />
+              <motion.img
+                src={pair.gift_image}
+                alt=""
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.15, duration: 0.35 }}
+                style={{ width: "100%", height: 156, objectFit: "cover", borderRadius: 14, marginBottom: 10 }}
+              />
             ) : null}
             {pair.gift_title ? <p style={{ margin: "0 0 6px", fontWeight: 600 }}>{pair.gift_title}</p> : null}
             {pair.thanks ? (
-              <p style={{ margin: "6px 0 0", color: "rgba(255,255,255,0.85)", fontStyle: "italic" }}>«{pair.thanks}»</p>
+              <p style={{ margin: "6px 0 0", color: "#fae4b0", fontStyle: "italic" }}>«{pair.thanks}»</p>
             ) : null}
-          </>
+          </motion.div>
         ),
       });
     });
@@ -135,16 +188,29 @@ export function StoryPlayer({
       key: "end",
       theme: "hero-slide",
       node: (
-        <>
+        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.45 }}>
           <Confetti />
           <p className="eyebrow" style={{ color: "#54d38a", margin: 0 }}>Финал</p>
-          <h2 className="display" style={{ fontSize: 36, margin: "10px 0 8px" }}>Спасибо за праздник</h2>
-          <p style={{ color: "rgba(255,255,255,0.8)", margin: 0 }}>До следующего декабря.</p>
-        </>
+          <h2 className="display" style={{ fontSize: 34, margin: "10px 0 8px" }}>Спасибо за праздник</h2>
+          <p style={{ color: "rgba(255,255,255,0.84)", margin: "0 0 18px" }}>
+            Успех обмена: {successPct}% · до следующего декабря!
+          </p>
+          <button type="button" className="btn btn-pine" onClick={() => setMode("bento")}>
+            Открыть общую карточку итогов
+          </button>
+        </motion.div>
       ),
     });
     return cards;
-  }, [story]);
+  }, [story, eventDate, giftWord, memberWord, msgWord, wishWord, successPct]);
+
+  useEffect(() => {
+    if (mode !== "slides" || paused || index >= slides.length - 1) return;
+    const timer = window.setTimeout(() => {
+      setIndex((cur) => Math.min(slides.length - 1, cur + 1));
+    }, SLIDE_MS);
+    return () => window.clearTimeout(timer);
+  }, [mode, paused, index, slides.length]);
 
   const slide = slides[index];
 
@@ -172,50 +238,110 @@ export function StoryPlayer({
   if (mode === "slides") {
     return (
       <div className="story" role="dialog" aria-label="История вечера">
+        <div className="between" style={{ marginBottom: 10 }}>
+          <button type="button" className="chip" style={{ background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.2)" }} onClick={toggleMusic}>
+            <span className="row" style={{ gap: 6 }}>
+              <MiniMusicIcon active={musicOn} />
+              <span>{musicOn ? "Музыка вкл" : "Включить музыку"}</span>
+            </span>
+          </button>
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="linkish" onClick={() => setPaused((p) => !p)}>
+              {paused ? "Продолжить" : "Пауза"}
+            </button>
+            <button type="button" className="linkish" onClick={() => setMode("bento")}>
+              Все итоги
+            </button>
+          </div>
+        </div>
+
         <div className="story-bars">
           {slides.map((item, itemIndex) => (
-            <span key={item.key} className={itemIndex <= index ? "on" : ""} />
+            <span key={item.key} className="story-bar-track">
+              {itemIndex < index ? (
+                <span className="story-bar-fill full" />
+              ) : itemIndex === index ? (
+                <motion.span
+                  key={`fill-${index}-${paused}`}
+                  className="story-bar-fill"
+                  initial={{ width: "0%" }}
+                  animate={{ width: paused || index === slides.length - 1 ? "100%" : "100%" }}
+                  transition={{ duration: paused || index === slides.length - 1 ? 0 : SLIDE_MS / 1000, ease: "linear" }}
+                />
+              ) : null}
+            </span>
           ))}
         </div>
-        <motion.div
-          key={slide?.key}
-          className={`story-card ${slide?.theme ?? "hero-slide"}`}
-          drag="x"
-          dragConstraints={{ left: 0, right: 0 }}
-          onDragEnd={(_, info) => {
-            if (info.offset.x < -48) go(index + 1);
-            if (info.offset.x > 48) go(index - 1);
-          }}
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
-        >
-          {slide?.node}
-        </motion.div>
+
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={slide?.key}
+            className={`story-card ${slide?.theme ?? "hero-slide"}`}
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.x < -48) go(index + 1);
+              if (info.offset.x > 48) go(index - 1);
+            }}
+            onClick={(e) => {
+              const target = e.target as HTMLElement;
+              if (target.closest("button")) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = e.clientX - rect.left;
+              if (!musicOn) toggleMusic();
+              if (x < rect.width * 0.32) go(index - 1);
+              else go(index + 1);
+            }}
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.25 }}
+          >
+            {slide?.node}
+          </motion.div>
+        </AnimatePresence>
+
         <div className="story-actions">
           <button type="button" className="btn btn-ghost" disabled={index === 0} onClick={() => go(index - 1)}>
             Назад
           </button>
           <button type="button" className="btn btn-gold" onClick={() => (index === slides.length - 1 ? share() : go(index + 1))}>
-            {index === slides.length - 1 ? "Поделиться" : "Дальше"}
+            {index === slides.length - 1 ? "Поделиться Wrapped" : "Дальше"}
           </button>
         </div>
-        <button type="button" className="linkish story-close" onClick={() => setMode("bento")}>
-          Вернуться к карточке Wrapped
-        </button>
       </div>
     );
   }
 
   return (
     <div className="wrapped-wrap">
+      <div className="between" style={{ marginBottom: 4 }}>
+        <button type="button" className="chip" style={{ background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.2)" }} onClick={toggleMusic}>
+          <span className="row" style={{ gap: 6 }}>
+            <MiniMusicIcon active={musicOn} />
+            <span>{musicOn ? "Музыка вкл" : "Включить музыку"}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="linkish"
+          onClick={() => {
+            setIndex(0);
+            setPaused(false);
+            setMode("slides");
+          }}
+        >
+          Запустить карусель
+        </button>
+      </div>
+
       <section className="wrapped-hero">
         <h1 className="wrapped-hero-title">
           Тайный Санта
           <span className="wrapped-hero-accent">Wrapped</span>
         </h1>
         <p style={{ margin: "6px 0 0", fontSize: 13, color: "rgba(255, 255, 255, 0.8)" }}>
-          {story.group.name} · {formatDay(story.group.gift_date)}
+          {story.group.name} · раскрыто {eventDate}
         </p>
       </section>
 
@@ -223,7 +349,7 @@ export function StoryPlayer({
         <div className="w-card w-card-emerald">
           <div className="w-label">
             <MiniGiftIcon />
-            <span>Участников</span>
+            <span>{pluralize(story.stats.members, "Участник", "Участника", "Участников")}</span>
           </div>
           <div>
             <div className="w-num">{story.stats.members}</div>
@@ -234,33 +360,33 @@ export function StoryPlayer({
         <div className="w-card w-card-gifts">
           <div className="w-label">
             <MiniGiftIcon />
-            <span>Подарков куплено</span>
+            <span>Куплено</span>
           </div>
           <div>
             <div className="w-num">{story.stats.bought}</div>
-            <div className="w-sub">из {story.stats.members} участников</div>
+            <div className="w-sub">{giftWord} из {story.stats.members}</div>
           </div>
         </div>
 
         <div className="w-card w-card-tree">
           <div className="w-label">
             <MiniStarIcon />
-            <span>Сообщений в чате</span>
+            <span>Тайная связь</span>
           </div>
           <div>
             <div className="w-num">{story.stats.messages}</div>
-            <div className="w-sub">Тайная переписка</div>
+            <div className="w-sub">{msgWord} в чате и эльфе</div>
           </div>
         </div>
 
         <div className="w-card w-card-ginger">
           <div className="w-label">
             <MiniChartIcon />
-            <span>Желаний</span>
+            <span>Вишлисты</span>
           </div>
           <div>
             <div className="w-num">{story.stats.wishes}</div>
-            <div className="w-sub">в вишлистах группы</div>
+            <div className="w-sub">{wishWord} в группе</div>
           </div>
         </div>
 
@@ -271,7 +397,7 @@ export function StoryPlayer({
           </div>
           <div>
             <div className="w-num">{successPct}%</div>
-            <div className="w-sub">Получили: {story.stats.received} из {story.stats.members}</div>
+            <div className="w-sub">Получили: {story.stats.received} из {story.stats.members} {memberGenitive}</div>
             <div className="w-bar-track">
               <div className="w-bar-fill" style={{ width: `${Math.min(100, successPct)}%` }} />
             </div>
@@ -285,40 +411,26 @@ export function StoryPlayer({
           </div>
           <div>
             <div style={{ fontWeight: 700, fontSize: 15, lineHeight: 1.25 }}>Спасибо за обмен!</div>
-            <div className="w-sub" style={{ marginTop: 4 }}>До следующего года</div>
+            <div className="w-sub" style={{ marginTop: 4 }}>Вручение: {formatDay(story.group.gift_date)}</div>
           </div>
         </div>
       </div>
 
       {story.pairs.length > 0 ? (
         <section className="w-pairs-card">
-          <div className="between" style={{ marginBottom: 8 }}>
-            <strong style={{ fontSize: 15 }}>Кто кому дарил</strong>
-            <button
-              type="button"
-              className="linkish"
-              style={{ padding: 0, display: "inline-flex", alignItems: "center", gap: 5 }}
-              onClick={() => {
-                setIndex(0);
-                setMode("slides");
-              }}
-            >
-              <MiniPlayIcon />
-              Как сторис
-            </button>
-          </div>
+          <strong style={{ fontSize: 15, display: "block", marginBottom: 8 }}>Кто кому дарил</strong>
           {story.pairs.map((pair, idx) => (
             <div key={`${pair.giver}-${pair.recipient}-${idx}`} className="w-pair-row">
               {pair.gift_image ? (
                 <img
                   src={pair.gift_image}
                   alt=""
-                  style={{ width: 44, height: 44, borderRadius: 10, objectFit: "cover", flex: "none" }}
+                  style={{ width: 48, height: 48, borderRadius: 10, objectFit: "cover", flex: "none" }}
                 />
               ) : null}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>
-                  {pair.giver} → {pair.recipient}
+                  {safeName(pair.giver)} → {safeName(pair.recipient)}
                 </div>
                 {pair.gift_title ? (
                   <div className="w-sub" style={{ marginTop: 2 }}>{pair.gift_title}</div>

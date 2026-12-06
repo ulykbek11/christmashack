@@ -62,4 +62,10 @@ describe("verifyTelegramInitData", () => {
     const signed = { ...noUser, hash: sign(noUser) };
     expect(verifyTelegramInitData(encode(signed), TOKEN, now)).toBeNull();
   });
+
+  it("falls back from punctuation-only first_name to @username or Участник N", () => {
+    expect(telegramDisplayName({ id: 987654, first_name: ".", username: "santa_tester" })).toBe("@santa_tester");
+    expect(telegramDisplayName({ id: 987654, first_name: "." })).toBe("Участник 7654");
+    expect(telegramDisplayName({ id: 12, first_name: " ", last_name: "---" })).toBe("Участник 12");
+  });
 });

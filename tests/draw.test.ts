@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawResponseForActor, drawSecretSanta } from "../shared/draw";
+import { canonicalDrawInput, drawResponseForActor, drawSecretSanta, seededRng } from "../shared/draw";
 
 const people = (n: number) => Array.from({ length: n }, (_, i) => `u${i + 1}`);
 
@@ -142,5 +142,19 @@ describe("drawSecretSanta", () => {
     expect(result.ok).toBe(true);
     expect(Date.now() - started).toBeLessThan(500);
     if (result.ok) assertValid(people(40), [], result.pairs);
+  });
+
+  it("reproduces identical pairs from the same seed and canonical input (provably-fair)", () => {
+    const seed = "9f4c1234abcd56789f4c1234abcd5678";
+    const c1 = canonicalDrawInput(["u3", "u1", "u4", "u2"], [["u2", "u1"]]);
+    const c2 = canonicalDrawInput(["u1", "u2", "u3", "u4"], [["u1", "u2"]]);
+    const r1 = drawSecretSanta(c1.participants, c1.exclusions, seededRng(seed));
+    const r2 = drawSecretSanta(c2.participants, c2.exclusions, seededRng(seed));
+    expect(r1.ok).toBe(true);
+    expect(r2.ok).toBe(true);
+    if (r1.ok && r2.ok) {
+      assertValid(c1.participants, c1.exclusions, r1.pairs);
+      expect(r1.pairs).toEqual(r2.pairs);
+    }
   });
 });

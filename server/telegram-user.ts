@@ -1,5 +1,5 @@
 import type { TelegramWebAppUser } from "../shared/telegram.js";
-import { telegramDisplayName } from "../shared/telegram.js";
+import { isMeaningfulName, telegramDisplayName } from "../shared/telegram.js";
 import { httpError } from "./http.js";
 import { admin } from "./supabase.js";
 
@@ -14,7 +14,19 @@ export async function ensureTelegramUser(user: TelegramWebAppUser): Promise<{ us
 
   const { data: byTelegram } = await db.from("profile_secrets").select("user_id, email").eq("telegram_id", tgId).maybeSingle();
   if (byTelegram?.user_id) {
-    if (avatar) await db.from("profiles").update({ avatar_url: avatar }).eq("id", byTelegram.user_id);
+    const { data: existingProfile } = await db
+      .from("profiles")
+      .select("display_name")
+      .eq("id", byTelegram.user_id)
+      .maybeSingle();
+    const patch: Record<string, string> = {};
+    if (avatar) patch.avatar_url = avatar;
+    if (!isMeaningfulName(existingProfile?.display_name as string | null)) {
+      patch.display_name = name;
+    }
+    if (Object.keys(patch).length > 0) {
+      await db.from("profiles").update(patch).eq("id", byTelegram.user_id);
+    }
     return { userId: byTelegram.user_id as string, email: (byTelegram.email as string) || email };
   }
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { StoryPlayer, type StoryData } from "../components/Story";
-import { supabase } from "../lib/supabase";
+import { api } from "../lib/api";
+import { supabase, withRetry } from "../lib/supabase";
 import { Top, useToast } from "../components/ui";
 
 export function StoryPage() {
@@ -11,16 +12,30 @@ export function StoryPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!supabase) return;
-    supabase.rpc("reveal_story", { p_group_id: id }).then(({ data, error: rpcError }) => {
+    let alive = true;
+    async function loadStory() {
+      try {
+        const data = await api<StoryData>(`/api/groups/${id}/draw`, { action: "story" });
+        if (alive) setStory(data);
+        return;
+      } catch {
+        // Fallback to SQL RPC if API fails
+      }
+      if (!supabase) return;
+      const { data, error: rpcError } = await withRetry(() => supabase!.rpc("reveal_story", { p_group_id: id }));
+      if (!alive) return;
       if (rpcError) setError(rpcError.message);
       else setStory(data as StoryData);
-    });
+    }
+    loadStory();
+    return () => {
+      alive = false;
+    };
   }, [id]);
 
   async function publish() {
     if (!supabase) return;
-    const { data, error: rpcError } = await supabase.rpc("publish_story", { p_group_id: id });
+    const { data, error: rpcError } = await withRetry(() => supabase!.rpc("publish_story", { p_group_id: id }));
     if (rpcError) {
       setError(rpcError.message);
       return;
@@ -75,11 +90,32 @@ export function PublicStoryPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!supabase) return;
-    supabase.rpc("story_by_token", { p_token: token }).then(({ data, error: rpcError }) => {
+    let alive = true;
+    async function loadPublic() {
+      try {
+        const res = await fetch("/api/groups/public/draw", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "public_story", token }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as StoryData;
+          if (alive) setStory(data);
+          return;
+        }
+      } catch {
+        // fallback below
+      }
+      if (!supabase) return;
+      const { data, error: rpcError } = await withRetry(() => supabase!.rpc("story_by_token", { p_token: token }));
+      if (!alive) return;
       if (rpcError) setError(rpcError.message);
       else setStory(data as StoryData);
-    });
+    }
+    loadPublic();
+    return () => {
+      alive = false;
+    };
   }, [token]);
 
   if (error) return <main className="screen"><div className="banner">{error}</div></main>;

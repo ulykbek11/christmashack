@@ -1,5 +1,6 @@
 import { addDays, todayAlmaty } from "./dates.js";
 import { performDraw } from "./draw-service.js";
+import { HttpError } from "./http.js";
 import { sendTelegramMessage } from "./telegram-api.js";
 import { admin } from "./supabase.js";
 
@@ -11,7 +12,7 @@ export async function runCron(): Promise<{ draws: number; reminders: number }> {
 
   const { data: due } = await db
     .from("groups")
-    .select("id, organizer_id")
+    .select("id, name, organizer_id")
     .eq("status", "gathering")
     .not("draw_at", "is", null)
     .lte("draw_at", now);
@@ -21,7 +22,26 @@ export async function runCron(): Promise<{ draws: number; reminders: number }> {
       await performDraw(db, group.id as string, group.organizer_id as string);
       draws += 1;
     } catch (error) {
-      console.error("cron draw", error instanceof Error ? error.message : "error");
+      const reason = error instanceof HttpError ? error.message : "не удалось провести жеребьёвку";
+      console.error("cron draw", reason);
+      const { error: logErr } = await db.from("notification_log").insert({
+        group_id: group.id,
+        user_id: group.organizer_id,
+        kind: `draw_failed:${todayAlmaty()}`,
+      });
+      if (!logErr) {
+        const { data: orgSecret } = await db
+          .from("profile_secrets")
+          .select("telegram_id")
+          .eq("user_id", group.organizer_id)
+          .maybeSingle();
+        if (orgSecret?.telegram_id) {
+          await sendTelegramMessage(
+            orgSecret.telegram_id as string,
+            `Автожеребьёвка в «${group.name}» не запустилась: ${reason}\n\nОткройте приложение и проверьте состав или исключения.`,
+          );
+        }
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sanitizeDisplayName } from "../shared/telegram.js";
 import { sendTelegramMessage } from "./telegram-api.js";
 
 function preview(body: string): string {
@@ -43,9 +44,10 @@ export async function notifyNewMessage(db: SupabaseClient, messageId: string, ac
   }
 
   const { data: recipient } = await db.from("profiles").select("display_name").eq("id", assignment.recipient_id).maybeSingle();
+  const recipientName = sanitizeDisplayName(recipient?.display_name as string | null, null, assignment.recipient_id);
   await sendTelegramMessage(
     secret.telegram_id,
-    `${recipient?.display_name || "Получатель"} написал вам в «${groupName}».\n\n«${snippet}»`,
+    `${recipientName} написал вам в «${groupName}».\n\n«${snippet}»`,
   );
 }
 
@@ -91,9 +93,10 @@ export async function notifyAssignmentStatus(
   }
 
   const { data: recipient } = await db.from("profiles").select("display_name").eq("id", assignment.recipient_id).maybeSingle();
+  const recipientName = sanitizeDisplayName(recipient?.display_name as string | null, null, assignment.recipient_id);
   await sendTelegramMessage(
     secret.telegram_id as string,
-    `${recipient?.display_name || "Ваш получатель"} в «${groupName}» отметил, что подарок получен.`,
+    `${recipientName} в «${groupName}» отметил, что подарок получен.`,
   );
 }
 
@@ -126,7 +129,7 @@ export async function notifyJoinedGroup(db: SupabaseClient, groupId: string, act
     .eq("group_id", groupId);
 
   const { data: actorProfile } = await db.from("profiles").select("display_name").eq("id", actorId).maybeSingle();
-  const actorName = actorProfile?.display_name || "Новый участник";
+  const actorName = sanitizeDisplayName(actorProfile?.display_name as string | null, null, actorId);
 
   const { data: actorSecret } = await db.from("profile_secrets").select("telegram_id").eq("user_id", actorId).maybeSingle();
   if (actorSecret?.telegram_id) {
@@ -158,7 +161,12 @@ export async function notifyDraw(
   const { data: secrets } = await db.from("profile_secrets").select("user_id, telegram_id").in("user_id", giverIds);
   const { data: wishes } = await db.from("wishlist_items").select("user_id, title, is_anti").eq("group_id", group.id);
 
-  const names = new Map((profiles ?? []).map((row) => [row.id as string, row.display_name as string]));
+  const names = new Map(
+    (profiles ?? []).map((row) => [
+      row.id as string,
+      sanitizeDisplayName(row.display_name as string | null, null, row.id as string),
+    ]),
+  );
   const chats = new Map(
     (secrets ?? [])
       .filter((row) => row.telegram_id)

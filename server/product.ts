@@ -26,6 +26,34 @@ async function fetchPublic(raw: string, depth = 0): Promise<{ text: string; cont
   return { text, contentType: response.headers.get("content-type") || "", finalUrl: url.toString() };
 }
 
+function wbBasketHost(vol: number): string {
+  const ranges: [number, string][] = [
+    [143, "01"], [287, "02"], [431, "03"], [719, "04"], [1007, "05"],
+    [1061, "06"], [1115, "07"], [1169, "08"], [1313, "09"], [1601, "10"],
+    [1655, "11"], [1919, "12"], [2045, "13"], [2189, "14"], [2405, "15"],
+    [2621, "16"], [2837, "17"], [3053, "18"], [3269, "19"], [3485, "20"],
+    [3701, "21"], [3917, "22"], [4133, "23"], [4349, "24"], [4565, "25"],
+  ];
+  for (const [max, code] of ranges) {
+    if (vol <= max) return `basket-${code}.wbbasket.ru`;
+  }
+  return "basket-26.wbbasket.ru";
+}
+
+async function fetchWbBasket(article: string): Promise<{ title: string | null; image: string | null }> {
+  const nm = Number(article);
+  if (!Number.isFinite(nm) || nm <= 0) return { title: null, image: null };
+  const vol = Math.floor(nm / 100000);
+  const part = Math.floor(nm / 1000);
+  const host = wbBasketHost(vol);
+  const base = `https://${host}/vol${vol}/part${part}/${nm}`;
+  const card = await fetchPublic(`${base}/info/ru/card.json`);
+  const parsed = JSON.parse(card.text) as { imt_name?: string; subj_name?: string };
+  const title = parsed.imt_name?.trim() || parsed.subj_name?.trim() || null;
+  const image = `${base}/images/c516x688/1.webp`;
+  return { title, image };
+}
+
 async function rubPerKzt(): Promise<{ rate: number; source: "env" | "live" | "fallback" }> {
   const fromEnv = Number(process.env.RUB_KZT_RATE);
   if (Number.isFinite(fromEnv) && fromEnv > 0) return { rate: fromEnv, source: "env" };
@@ -87,7 +115,16 @@ export async function previewProduct(rawUrl: string): Promise<{
         amount = parsed.amount;
         currency = "RUB";
       } catch {
-        // HTML tags below are the fallback.
+        // Fallback to static wbbasket CDN below.
+      }
+      if (!title || !image) {
+        try {
+          const basket = await fetchWbBasket(article);
+          title = title || basket.title;
+          image = image || basket.image;
+        } catch {
+          // HTML fallback below.
+        }
       }
     }
   }
@@ -122,7 +159,7 @@ export async function previewProduct(rawUrl: string): Promise<{
         }
       }
     } catch {
-      // Return empty preview quietly so the user can fill fields manually.
+      // Return empty/slug preview quietly so the user can fill fields manually.
     }
   }
 
@@ -133,7 +170,7 @@ export async function previewProduct(rawUrl: string): Promise<{
   const rate = await rubPerKzt();
   const priceKzt = amount != null ? toKzt(amount, currency, rate.rate) : null;
   const note = !title && priceKzt == null && !image
-    ? "Не удалось загрузить карточку — введите название и цену вручную."
+    ? "Магазин ограничил автозагрузку — заполните название и цену вручную."
     : priceKzt == null
       ? "Название подставлено — цену можно указать вручную."
       : currency === "RUB"

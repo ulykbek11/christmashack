@@ -22,6 +22,15 @@ export async function askElf(db: SupabaseClient, actorId: string, assignmentId: 
     .single();
   if (error || !row) throw httpError(500, "Эльф не записал вопрос");
 
+  // Mirror the Elf question into the anonymous chat so both parties see it there and Wrapped counts it accurately.
+  await db.from("messages").insert({
+    group_id: assignment.group_id,
+    assignment_id: assignmentId,
+    body: `Вопрос через Эльфа: «${clean}»`,
+    from_giver: true,
+    kind: "elf",
+  });
+
   const { data: secret } = await db.from("profile_secrets").select("telegram_id").eq("user_id", assignment.recipient_id).maybeSingle();
   if (secret?.telegram_id) {
     const messageId = await sendTelegramMessage(

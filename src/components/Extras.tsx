@@ -1,9 +1,11 @@
-import { FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatKzt } from "../lib/format";
 import { supabase } from "../lib/supabase";
+import { useToast } from "./ui";
 
-type Idea = { title: string; why: string; approxKzt: number };
+type ShopLinks = { kaspi: string; ozon: string; wb: string };
+type Idea = { title: string; why: string; approxKzt: number; links?: ShopLinks };
 type Preview = { title: string | null; image: string | null; priceKzt: number | null; note: string };
 
 export function useLinkPreview(url: string, enabled: boolean): { preview: Preview | null; loading: boolean } {
@@ -82,6 +84,19 @@ export function GiftHints({ groupId, budget }: { groupId: string; budget: number
                 <span className="wish-tag price">~{formatKzt(idea.approxKzt)}</span>
               </div>
               <div className="muted">{idea.why}</div>
+              {idea.links ? (
+                <div className="chips" style={{ marginTop: 8, gap: 6 }}>
+                  <a href={idea.links.kaspi} target="_blank" rel="noopener noreferrer" className="wish-link" style={{ marginTop: 0 }}>
+                    Kaspi
+                  </a>
+                  <a href={idea.links.ozon} target="_blank" rel="noopener noreferrer" className="wish-link" style={{ marginTop: 0 }}>
+                    Ozon
+                  </a>
+                  <a href={idea.links.wb} target="_blank" rel="noopener noreferrer" className="wish-link" style={{ marginTop: 0 }}>
+                    WB
+                  </a>
+                </div>
+              ) : null}
             </div>
           </div>
         ))}
@@ -90,21 +105,28 @@ export function GiftHints({ groupId, budget }: { groupId: string; budget: number
   );
 }
 
-export function ElfAsk({ assignmentId }: { assignmentId: string }) {
+export function ElfAsk({ assignmentId, onSent }: { assignmentId: string; onSent?: () => void }) {
+  const toast = useToast();
   const [question, setQuestion] = useState("");
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     setSent(false);
+    setBusy(true);
     try {
       await api("/api/elf/ask", { assignmentId, question });
       setQuestion("");
       setSent(true);
+      toast("Эльф отправил вопрос");
+      onSent?.();
     } catch (askError) {
       setError(askError instanceof Error ? askError.message : "Не удалось отправить");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -114,15 +136,15 @@ export function ElfAsk({ assignmentId }: { assignmentId: string }) {
         <span>Спросить анонимно через Эльфа</span>
       </summary>
       <form onSubmit={submit} style={{ marginTop: 8 }}>
-        <p className="muted">Бот спросит получателя без вашего имени, а ответ придёт в ваш анонимный чат.</p>
+        <p className="muted">Бот спросит получателя без вашего имени, а вопрос и ответ появятся в анонимном чате.</p>
         <label className="field">
           <span>Вопрос</span>
           <input value={question} maxLength={300} onChange={(event) => setQuestion(event.target.value)} placeholder="Например: какой размер или цвет?" />
         </label>
-        <button className="btn btn-pine" style={{ marginTop: 8 }} type="submit" disabled={question.trim().length < 2}>
-          Отправить вопрос
+        <button className="btn btn-pine" style={{ marginTop: 8 }} type="submit" disabled={busy || question.trim().length < 2}>
+          {busy ? "Отправляем…" : "Отправить вопрос"}
         </button>
-        {sent ? <p className="ok">Вопрос отправлен получателю.</p> : null}
+        {sent ? <p className="ok">Эльф отправил вопрос получателю. Он также виден в анонимном чате.</p> : null}
         {error ? <p className="banner">{error}</p> : null}
       </form>
     </details>
@@ -130,6 +152,7 @@ export function ElfAsk({ assignmentId }: { assignmentId: string }) {
 }
 
 export function ElfInbox({ assignmentId }: { assignmentId: string }) {
+  const toast = useToast();
   const [rows, setRows] = useState<{ id: string; question: string }[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
@@ -156,6 +179,7 @@ export function ElfInbox({ assignmentId }: { assignmentId: string }) {
             event.preventDefault();
             if (!drafts[row.id]?.trim()) return;
             await api("/api/elf/answer", { questionId: row.id, answer: drafts[row.id] || "" });
+            toast("Ответ отправлен Санте");
             await load();
           }}
         >
@@ -176,33 +200,114 @@ export function ElfInbox({ assignmentId }: { assignmentId: string }) {
   );
 }
 
-export function ThanksNote({ assignmentId }: { assignmentId: string }) {
-  const [text, setText] = useState("");
+async function compressImageToDataUrl(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const maxDim = 960;
+  const ratio = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * ratio));
+  const height = Math.max(1, Math.round(bitmap.height * ratio));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Не удалось обработать фото");
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+export function ThanksNote({
+  assignmentId,
+  text,
+  onTextChange,
+  photoUrl,
+  onPhotoUploaded,
+}: {
+  assignmentId: string;
+  text: string;
+  onTextChange: (next: string) => void;
+  photoUrl: string | null;
+  onPhotoUploaded: (url: string) => void;
+}) {
+  const toast = useToast();
   const [saved, setSaved] = useState(false);
+  const [busyText, setBusyText] = useState(false);
+  const [busyPhoto, setBusyPhoto] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return;
-    const { error } = await supabase.rpc("set_thanks", { p_assignment_id: assignmentId, p_text: text });
-    if (!error) setSaved(true);
+    setBusyText(true);
+    setError(null);
+    const { error: rpcError } = await supabase.rpc("set_thanks", { p_assignment_id: assignmentId, p_text: text });
+    setBusyText(false);
+    if (rpcError) setError(rpcError.message);
+    else {
+      setSaved(true);
+      toast("Записка сохранена");
+    }
+  }
+
+  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBusyPhoto(true);
+    setError(null);
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      const res = await api<{ ok: true; url: string }>("/api/notify/message", {
+        kind: "thanks_photo",
+        assignmentId,
+        dataUrl,
+      });
+      onPhotoUploaded(res.url);
+      toast("Фото подарка загружено");
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Не удалось загрузить фото");
+    } finally {
+      setBusyPhoto(false);
+      event.target.value = "";
+    }
   }
 
   return (
-    <form onSubmit={submit} style={{ marginTop: 14 }}>
-      <label className="field">
-        <span>Записка с благодарностью (попадёт в Историю вечера)</span>
-        <textarea
-          maxLength={500}
-          value={text}
-          onChange={(event) => {
-            setSaved(false);
-            setText(event.target.value);
-          }}
-          placeholder="Спасибо за подарок…"
-        />
-      </label>
-      <button className="btn btn-ghost" style={{ marginTop: 8 }} type="submit">Сохранить записку</button>
-      {saved ? <p className="ok">Записка сохранена.</p> : null}
-    </form>
+    <div style={{ marginTop: 14 }}>
+      <form onSubmit={submit}>
+        <label className="field">
+          <span>Записка с благодарностью (попадёт в Wrapped)</span>
+          <textarea
+            maxLength={500}
+            value={text}
+            onChange={(event) => {
+              setSaved(false);
+              onTextChange(event.target.value);
+            }}
+            placeholder="Спасибо за подарок…"
+          />
+        </label>
+        <button className="btn btn-ghost" style={{ marginTop: 8 }} type="submit" disabled={busyText}>
+          {busyText ? "Сохраняем…" : "Сохранить записку"}
+        </button>
+        {saved ? <p className="ok">Записка сохранена и попадёт в Wrapped.</p> : null}
+      </form>
+
+      <div className="field" style={{ marginTop: 12 }}>
+        <span>Фото подарка (необязательно, попадёт в Wrapped)</span>
+        <label className="btn btn-ghost" style={{ cursor: "pointer" }}>
+          {busyPhoto ? "Загружаем фото…" : photoUrl ? "Заменить фото подарка" : "Прикрепить фото подарка"}
+          <input type="file" accept="image/*" onChange={handleFile} hidden disabled={busyPhoto} />
+        </label>
+        {photoUrl ? (
+          <img
+            src={photoUrl}
+            alt="Фото подарка"
+            style={{ width: "100%", maxHeight: 180, objectFit: "cover", borderRadius: 12, marginTop: 8 }}
+          />
+        ) : null}
+      </div>
+
+      {error ? <p className="banner">{error}</p> : null}
+    </div>
   );
 }

@@ -12,8 +12,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (!secret) {
+    res.status(500).json({ ok: false, error: "webhook secret missing" });
+    return;
+  }
   const header = req.headers["x-telegram-bot-api-secret-token"];
-  if (secret && header !== secret) {
+  if (header !== secret) {
     res.status(401).json({ ok: false });
     return;
   }

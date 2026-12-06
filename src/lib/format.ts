@@ -1,3 +1,5 @@
+import { sanitizeDisplayName } from "../../shared/names";
+
 export function formatKzt(value: number): string {
   return `${new Intl.NumberFormat("ru-RU").format(value)} ₸`;
 }
@@ -9,6 +11,20 @@ export function formatDay(iso: string): string {
     month: "long",
     timeZone: "Asia/Almaty",
   }).format(new Date(Date.UTC(year, (month || 1) - 1, day || 1, 5)));
+}
+
+export function pluralize(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(Math.trunc(n));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 19) return many;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 4) return few;
+  return many;
+}
+
+export function safeName(name?: string | null, fallbackId?: string | number | null): string {
+  return sanitizeDisplayName(name, null, fallbackId);
 }
 
 export function todayAlmaty(): string {

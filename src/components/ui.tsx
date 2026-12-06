@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { pluralize, safeName } from "../lib/format";
 
 const ToastContext = createContext<(message: string) => void>(() => undefined);
 
@@ -140,8 +141,19 @@ export function Snow() {
   );
 }
 
-export function Avatar({ name, url, size = 36 }: { name: string; url?: string | null; size?: number }) {
-  const letter = name.trim().slice(0, 1).toUpperCase() || "?";
+export function Avatar({
+  name,
+  url,
+  size = 36,
+  seed,
+}: {
+  name: string;
+  url?: string | null;
+  size?: number;
+  seed?: string;
+}) {
+  const clean = safeName(name, seed);
+  const letter = clean.replace(/^@/, "").slice(0, 1).toUpperCase() || "У";
   if (url) {
     return <img className="avatar" src={url} alt="" width={size} height={size} style={{ width: size, height: size }} />;
   }
@@ -149,6 +161,83 @@ export function Avatar({ name, url, size = 36 }: { name: string; url?: string | 
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.42 }}>
       {letter}
     </span>
+  );
+}
+
+export function FestiveProgress({
+  bought,
+  received,
+  total,
+}: {
+  bought: number;
+  received: number;
+  total: number;
+}) {
+  const safeTotal = Math.max(1, total);
+  const pct = Math.min(100, Math.round(((bought + received) / (safeTotal * 2)) * 100));
+  const boughtRatio = Math.min(1, bought / safeTotal);
+  const receivedRatio = Math.min(1, received / safeTotal);
+  const ornaments = [
+    { x: 60, y: 40, show: pct >= 15, color: "#d13543" },
+    { x: 47, y: 58, show: pct >= 35, color: "#e8bf6a" },
+    { x: 72, y: 60, show: pct >= 55, color: "#d13543" },
+    { x: 42, y: 78, show: pct >= 75, color: "#54d38a" },
+    { x: 64, y: 76, show: pct >= 90, color: "#e8bf6a" },
+    { x: 78, y: 79, show: pct >= 100, color: "#d13543" },
+  ];
+
+  return (
+    <div className="festive-progress">
+      <div className="globe-box" aria-label={`Прогресс обмена ${pct}%`}>
+        <svg viewBox="0 0 120 124" width="112" height="116" aria-hidden="true">
+          <defs>
+            <clipPath id="globeClip">
+              <circle cx="60" cy="54" r="46" />
+            </clipPath>
+            <linearGradient id="globeFill" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stopColor="#1b6b4b" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#35a976" stopOpacity="0.55" />
+            </linearGradient>
+          </defs>
+          <circle cx="60" cy="54" r="46" fill="#0d2a21" stroke="#d59e3e" strokeWidth="2.5" />
+          <g clipPath="url(#globeClip)">
+            <rect
+              x="12"
+              y={100 - Math.round((pct / 100) * 92)}
+              width="96"
+              height="96"
+              fill="url(#globeFill)"
+              style={{ transition: "y 0.45s ease" }}
+            />
+            <path d="M60 20 L35 64 H85 Z" fill="#18543d" />
+            <path d="M60 36 L29 84 H91 Z" fill="#134431" />
+            <rect x="55" y="84" width="10" height="10" fill="#7c5228" />
+            <circle cx="60" cy="18" r={pct === 100 ? 5.5 : 3.5} fill={pct === 100 ? "#fae4b0" : "#b89f6d"} />
+            {ornaments.map((o, idx) =>
+              o.show ? <circle key={idx} cx={o.x} cy={o.y} r="3.6" fill={o.color} /> : null,
+            )}
+            <path d="M14 92 Q60 85 106 92 L106 104 L14 104 Z" fill="#f7f2e8" />
+          </g>
+          <circle cx="43" cy="34" r="8" fill="#ffffff" opacity="0.12" />
+          <rect x="31" y="99" width="58" height="14" rx="5" fill="#7c4e24" stroke="#d59e3e" strokeWidth="1.5" />
+          <text x="60" y="109.5" textAnchor="middle" fill="#fae4b0" fontSize="9.5" fontWeight="700">
+            {pct}%
+          </text>
+        </svg>
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>Прогресс группы</div>
+        <p className="muted" style={{ marginTop: 4 }}>
+          Куплено: <strong>{bought}</strong> из {total} {pluralize(total, "подарка", "подарков", "подарков")} ({Math.round(boughtRatio * 100)}%)
+        </p>
+        <p className="muted" style={{ marginTop: 2 }}>
+          Получено: <strong>{received}</strong> из {total} ({Math.round(receivedRatio * 100)}%)
+        </p>
+        <p className="muted" style={{ marginTop: 6, fontSize: 12 }}>
+          Шар наполняется по мере покупок и вручения. Чужие пары скрыты.
+        </p>
+      </div>
+    </div>
   );
 }
 

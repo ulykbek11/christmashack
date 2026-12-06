@@ -7,6 +7,12 @@ export default function handler(_req: VercelRequest, res: VercelResponse) {
     anon: Boolean(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY),
     bot: Boolean(process.env.TELEGRAM_BOT_TOKEN),
     cron: Boolean(process.env.CRON_SECRET),
-    ai: Boolean(process.env.AI_API_KEY || process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN),
+    ai: Boolean(
+      process.env.GEMINI_API_KEY?.trim() ||
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ||
+        process.env.AI_API_KEY?.trim() ||
+        process.env.AI_GATEWAY_API_KEY?.trim() ||
+        process.env.VERCEL_OIDC_TOKEN?.trim(),
+    ),
   });
 }
