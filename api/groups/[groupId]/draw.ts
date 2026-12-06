@@ -1,5 +1,12 @@
 import { assertMethod, handler, httpError, queryParam, readBody } from "../../../server/http.js";
 import {
+  getMyDelivery,
+  getRecipientDelivery,
+  markGiftShipped,
+  saveMyDelivery,
+  searchPickupPoints,
+} from "../../../server/delivery.js";
+import {
   buildStoryServer,
   getFairInfo,
   getSantaMeta,
@@ -9,6 +16,15 @@ import {
   sendChatMessageServer,
   setAssignmentStatusServer,
 } from "../../../server/draw-service.js";
+import {
+  createGroupPool,
+  deleteGroupPool,
+  leaveGroupPool,
+  listGroupPools,
+  pledgeGroupPool,
+  setPoolContributionStatus,
+  toggleGroupPoolClosed,
+} from "../../../server/pool.js";
 import { uploadGiftPhoto } from "../../../server/storage.js";
 import { admin, requireUser } from "../../../server/supabase.js";
 
@@ -24,6 +40,24 @@ export default handler(async (req, res) => {
     thanksText?: string;
     code?: string;
     dataUrl?: string;
+    query?: string;
+    city?: string;
+    pickupPoint?: string;
+    courierNote?: string;
+    contactPhone?: string;
+    hidePhone?: boolean;
+    lat?: number | null;
+    lon?: number | null;
+    dgisId?: string | null;
+    trackingCode?: string;
+    poolId?: string;
+    title?: string;
+    targetAmountKzt?: number;
+    amountKzt?: number;
+    note?: string;
+    targetUserId?: string;
+    status?: "pledged" | "paid";
+    isClosed?: boolean;
   }>(req);
 
   if (body.action === "public_story") {
@@ -35,6 +69,97 @@ export default handler(async (req, res) => {
 
   const user = await requireUser(req);
   const groupId = queryParam(req, "groupId");
+
+  if (body.action === "dgis_search") {
+    const result = await searchPickupPoints(body.query ?? "", body.city);
+    res.status(200).json({ ok: true, ...result });
+    return;
+  }
+
+  if (body.action === "delivery_mine_get") {
+    const delivery = await getMyDelivery(admin(), groupId, user.id);
+    res.status(200).json({ ok: true, delivery });
+    return;
+  }
+
+  if (body.action === "delivery_mine_save") {
+    const delivery = await saveMyDelivery(admin(), groupId, user.id, {
+      city: body.city,
+      pickupPoint: body.pickupPoint,
+      courierNote: body.courierNote,
+      contactPhone: body.contactPhone,
+      hidePhone: body.hidePhone,
+      lat: body.lat,
+      lon: body.lon,
+      dgisId: body.dgisId,
+    });
+    res.status(200).json({ ok: true, delivery });
+    return;
+  }
+
+  if (body.action === "delivery_recipient_get") {
+    const delivery = await getRecipientDelivery(admin(), groupId, user.id);
+    res.status(200).json({ ok: true, delivery });
+    return;
+  }
+
+  if (body.action === "delivery_ship") {
+    if (!body.assignmentId) throw httpError(400, "Не указана пара");
+    const shipped = await markGiftShipped(admin(), groupId, user.id, body.assignmentId, body.trackingCode ?? "");
+    res.status(200).json(shipped);
+    return;
+  }
+
+  if (body.action === "pool_list") {
+    const pools = await listGroupPools(admin(), groupId, user.id);
+    res.status(200).json({ ok: true, pools });
+    return;
+  }
+
+  if (body.action === "pool_create") {
+    const pools = await createGroupPool(admin(), groupId, user.id, {
+      title: body.title,
+      targetAmountKzt: body.targetAmountKzt,
+      note: body.note,
+    });
+    res.status(200).json({ ok: true, pools });
+    return;
+  }
+
+  if (body.action === "pool_pledge") {
+    if (!body.poolId) throw httpError(400, "Не указана складчина");
+    const pools = await pledgeGroupPool(admin(), groupId, user.id, body.poolId, Number(body.amountKzt ?? 0));
+    res.status(200).json({ ok: true, pools });
+    return;
+  }
+
+  if (body.action === "pool_status") {
+    if (!body.poolId || !body.targetUserId || !body.status) throw httpError(400, "Неверные параметры");
+    const pools = await setPoolContributionStatus(admin(), groupId, user.id, body.poolId, body.targetUserId, body.status);
+    res.status(200).json({ ok: true, pools });
+    return;
+  }
+
+  if (body.action === "pool_leave") {
+    if (!body.poolId) throw httpError(400, "Не указана складчина");
+    const pools = await leaveGroupPool(admin(), groupId, user.id, body.poolId);
+    res.status(200).json({ ok: true, pools });
+    return;
+  }
+
+  if (body.action === "pool_toggle") {
+    if (!body.poolId) throw httpError(400, "Не указана складчина");
+    const pools = await toggleGroupPoolClosed(admin(), groupId, user.id, body.poolId, Boolean(body.isClosed));
+    res.status(200).json({ ok: true, pools });
+    return;
+  }
+
+  if (body.action === "pool_delete") {
+    if (!body.poolId) throw httpError(400, "Не указана складчина");
+    const pools = await deleteGroupPool(admin(), groupId, user.id, body.poolId);
+    res.status(200).json({ ok: true, pools });
+    return;
+  }
 
   if (body.action === "join_group") {
     if (!body.code) throw httpError(400, "Введите код приглашения");

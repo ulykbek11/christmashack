@@ -92,6 +92,10 @@ export const BOT_TEXT = {
     dmNewFromRecip: (name: string, group: string, snippet: string) => `${name} написал вам в «${group}».\n\n«${snippet}»`,
     dmBought: (group: string) =>
       `Ваш Тайный Санта в «${group}» отметил, что подарок уже куплен.\n\nИмя дарителя по-прежнему скрыто.`,
+    dmShipped: (group: string, tracking: string | null) =>
+      tracking
+        ? `Ваш Тайный Санта в «${group}» отправил посылку.\nТрек-код / ссылка: ${tracking}\n\nИмя дарителя по-прежнему скрыто.`
+        : `Ваш Тайный Санта в «${group}» отметил, что посылка уже отправлена.\n\nИмя дарителя по-прежнему скрыто.`,
     dmReceived: (name: string, group: string) => `${name} в «${group}» отметил, что подарок получен.`,
     dmJoinedSelf: (group: string) =>
       `Вы вступили в группу «${group}».\n\nЗаполните вишлист в приложении — так вашему Тайному Санте будет проще выбрать подарок.`,
@@ -170,6 +174,10 @@ export const BOT_TEXT = {
     dmNewFromRecip: (name: string, group: string, snippet: string) => `${name} «${group}» тобында жазды.\n\n«${snippet}»`,
     dmBought: (group: string) =>
       `«${group}» тобындағы Құпия Аяз Атаңыз сыйлық сатып алынғанын белгіледі.\n\nСыйлаушының есімі әлі жасырын.`,
+    dmShipped: (group: string, tracking: string | null) =>
+      tracking
+        ? `«${group}» тобындағы Құпия Аяз Атаңыз сәлемдемені жіберді.\nТрек-код / сілтеме: ${tracking}\n\nСыйлаушының есімі әлі жасырын.`
+        : `«${group}» тобындағы Құпия Аяз Атаңыз сәлемдемені жібергенін белгіледі.\n\nСыйлаушының есімі әлі жасырын.`,
     dmReceived: (name: string, group: string) => `${name} «${group}» тобында сыйлықты алғанын белгіледі.`,
     dmJoinedSelf: (group: string) =>
       `Сіз «${group}» тобына қосылдыңыз.\n\nҚосымшада қалаулар тізімін (вишлист) толтырыңыз — Аяз Атаңызға таңдау оңай болады.`,
@@ -248,6 +256,10 @@ export const BOT_TEXT = {
     dmNewFromRecip: (name: string, group: string, snippet: string) => `${name} wrote to you in «${group}».\n\n«${snippet}»`,
     dmBought: (group: string) =>
       `Your Secret Santa in «${group}» marked your gift as bought.\n\nTheir name remains hidden.`,
+    dmShipped: (group: string, tracking: string | null) =>
+      tracking
+        ? `Your Secret Santa in «${group}» shipped your gift.\nTracking code / link: ${tracking}\n\nTheir identity remains hidden.`
+        : `Your Secret Santa in «${group}» marked your gift as shipped.\n\nTheir identity remains hidden.`,
     dmReceived: (name: string, group: string) => `${name} in «${group}» marked the gift as received.`,
     dmJoinedSelf: (group: string) =>
       `You joined «${group}».\n\nFill out your wishlist in the app so your Secret Santa knows what you'd love.`,

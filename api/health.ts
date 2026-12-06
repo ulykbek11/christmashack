@@ -14,5 +14,6 @@ export default function handler(_req: VercelRequest, res: VercelResponse) {
         process.env.AI_GATEWAY_API_KEY?.trim() ||
         process.env.VERCEL_OIDC_TOKEN?.trim(),
     ),
+    dgis: Boolean(process.env.DGIS_API_KEY?.trim() || process.env.TWOGIS_API_KEY?.trim()),
   });
 }

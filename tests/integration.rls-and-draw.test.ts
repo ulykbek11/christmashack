@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { getMyDelivery, getRecipientDelivery, markGiftShipped, saveMyDelivery } from "../server/delivery";
 import { getFairInfo, performDraw, revealGroup } from "../server/draw-service";
+import { createGroupPool, deleteGroupPool, pledgeGroupPool, setPoolContributionStatus, toggleGroupPoolClosed } from "../server/pool";
 import { uploadGiftPhoto } from "../server/storage";
 import { buildGroupNameMap } from "../shared/names";
 
@@ -25,12 +27,16 @@ function createRlsTestHarness() {
     elf_questions: [],
     notification_log: [],
     group_fairness: [],
+    group_delivery_preferences: [],
+    group_pools: [],
+    group_pool_contributions: [],
   };
 
   function makeQuery(table: string, actorId: string | null) {
     let filters: ((row: TableRow) => boolean)[] = [];
     let pendingInsert: TableRow[] | null = null;
     let pendingUpdate: TableRow | null = null;
+    let pendingDelete = false;
     let isUpsert = false;
 
     const api = {
@@ -75,6 +81,10 @@ function createRlsTestHarness() {
         pendingUpdate = patch;
         return api;
       },
+      delete() {
+        pendingDelete = true;
+        return api;
+      },
       async maybeSingle() {
         const res = await exec();
         return { data: res.data?.[0] ?? null, error: res.error };
@@ -108,6 +118,12 @@ function createRlsTestHarness() {
       if (table === "group_fairness" || table === "notification_log") {
         return [];
       }
+      if (table === "group_delivery_preferences") {
+        return rows.filter((r) => r.user_id === actorId);
+      }
+      if (table === "group_pools" || table === "group_pool_contributions") {
+        return rows.filter((r) => tables.group_members.some((m) => m.group_id === r.group_id && m.user_id === actorId));
+      }
       if (table === "groups") {
         return rows.filter((g) => tables.group_members.some((m) => m.group_id === g.id && m.user_id === actorId));
       }
@@ -121,11 +137,28 @@ function createRlsTestHarness() {
             const idx = tables.group_fairness.findIndex((r) => r.group_id === item.group_id);
             if (idx >= 0) tables.group_fairness[idx] = { ...tables.group_fairness[idx], ...item };
             else tables.group_fairness.push({ ...item });
+          } else if (table === "group_delivery_preferences" && isUpsert) {
+            const idx = tables.group_delivery_preferences.findIndex(
+              (r) => r.group_id === item.group_id && r.user_id === item.user_id,
+            );
+            if (idx >= 0) tables.group_delivery_preferences[idx] = { ...tables.group_delivery_preferences[idx], ...item };
+            else tables.group_delivery_preferences.push({ id: item.id ?? randomUUID(), ...item });
+          } else if (table === "group_pool_contributions" && isUpsert) {
+            const idx = tables.group_pool_contributions.findIndex(
+              (r) => r.pool_id === item.pool_id && r.user_id === item.user_id,
+            );
+            if (idx >= 0) tables.group_pool_contributions[idx] = { ...tables.group_pool_contributions[idx], ...item };
+            else tables.group_pool_contributions.push({ id: item.id ?? randomUUID(), ...item });
           } else {
             tables[table].push({ id: item.id ?? randomUUID(), ...item });
           }
         }
         return { data: pendingInsert, error: null };
+      }
+      if (pendingDelete) {
+        const deleted = tables[table].filter((row) => filters.every((f) => f(row)));
+        tables[table] = tables[table].filter((row) => !filters.every((f) => f(row)));
+        return { data: deleted, error: null };
       }
       if (pendingUpdate) {
         if (actorId !== null && table === "groups") {
@@ -366,6 +399,117 @@ describe("integration: RLS isolation, apply_draw exclusions & IMPOSSIBLE, early_
     await expect(
       uploadGiftPhoto(h.service, "u-1", "a-1", `data:image/jpeg;base64,${fakePayload}`),
     ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("hides recipient phone in anonymous delivery and allows giver shipment tracking", async () => {
+    const h = createRlsTestHarness();
+    const gid = "g-deliv";
+    const giver = "u-giver";
+    const recip = "u-recip";
+    const stranger = "u-stranger";
+    h.tables.profiles.push(
+      { id: giver, display_name: "Giver", locale: "ru" },
+      { id: recip, display_name: "Recip", locale: "ru" },
+      { id: stranger, display_name: "Stranger", locale: "ru" },
+    );
+    h.tables.groups.push({ id: gid, name: "Delivery Test", budget_kzt: 10000, gift_date: "2026-12-31", organizer_id: giver, status: "drawn" });
+    h.tables.group_members.push(
+      { group_id: gid, user_id: giver, is_organizer: true, joined_at: "2026-12-01T00:00:00Z" },
+      { group_id: gid, user_id: recip, is_organizer: false, joined_at: "2026-12-01T00:01:00Z" },
+    );
+    h.tables.assignments.push({
+      id: "as-deliv",
+      group_id: gid,
+      giver_id: giver,
+      recipient_id: recip,
+      bought_at: null,
+      received_at: null,
+      tracking_code: null,
+      shipped_at: null,
+    });
+
+    await saveMyDelivery(h.service, gid, recip, {
+      city: "Алматы",
+      pickupPoint: "Kaspi Postomat — Достык 10",
+      courierNote: "После 18:00",
+      contactPhone: "+77001234567",
+      hidePhone: true,
+      lat: 43.24,
+      lon: 76.95,
+      dgisId: "7000001",
+    });
+
+    // RLS: giver cannot directly select group_delivery_preferences of recipient
+    const directRead = await h.asUser(giver).from("group_delivery_preferences").select("*").eq("group_id", gid);
+    expect(directRead.data).toHaveLength(0);
+
+    // Giver reads via service view: sees PVZ/city/coords, phone masked as null
+    const forGiver = await getRecipientDelivery(h.service, gid, giver);
+    expect(forGiver?.city).toBe("Алматы");
+    expect(forGiver?.pickupPoint).toBe("Kaspi Postomat — Достык 10");
+    expect(forGiver?.hidePhone).toBe(true);
+    expect(forGiver?.contactPhone).toBeNull();
+
+    // Non-giver cannot mark gift shipped
+    await expect(markGiftShipped(h.service, gid, stranger, "as-deliv", "KZ999")).rejects.toMatchObject({ status: 403 });
+
+    // Giver marks shipped; recipient receives tracking code without exposing giver
+    await markGiftShipped(h.service, gid, giver, "as-deliv", "KZ123456");
+    const forRecip = await getMyDelivery(h.service, gid, recip);
+    expect(forRecip.trackingCode).toBe("KZ123456");
+    expect(forRecip.shippedAt).toBeTruthy();
+  });
+
+  it("manages group pools with pledge/paid accounting and creator/organizer permissions", async () => {
+    const h = createRlsTestHarness();
+    const gid = "g-pool";
+    const org = "u-org";
+    const mem = "u-mem";
+    const outsider = "u-out";
+    h.tables.profiles.push(
+      { id: org, display_name: "Организатор", locale: "ru" },
+      { id: mem, display_name: "Алия", locale: "ru" },
+      { id: outsider, display_name: "Чужой", locale: "ru" },
+    );
+    h.tables.groups.push({ id: gid, name: "Pool Test", budget_kzt: 10000, gift_date: "2026-12-31", organizer_id: org, status: "drawn" });
+    h.tables.group_members.push(
+      { group_id: gid, user_id: org, is_organizer: true, joined_at: "2026-12-01T00:00:00Z" },
+      { group_id: gid, user_id: mem, is_organizer: false, joined_at: "2026-12-01T00:01:00Z" },
+    );
+
+    const created = await createGroupPool(h.service, gid, mem, {
+      title: "Кофеварка в офис",
+      targetAmountKzt: 20000,
+      note: "Перевод по номеру",
+    });
+    expect(created).toHaveLength(1);
+    const poolId = created[0].id;
+
+    await pledgeGroupPool(h.service, gid, mem, poolId, 5000);
+    const afterOrg = await pledgeGroupPool(h.service, gid, org, poolId, 15000);
+    expect(afterOrg[0].pledgedKzt).toBe(20000);
+    expect(afterOrg[0].paidKzt).toBe(0);
+
+    const afterPaid = await setPoolContributionStatus(h.service, gid, mem, poolId, org, "paid");
+    expect(afterPaid[0].paidKzt).toBe(15000);
+
+    // Outsider cannot read pools via RLS or pledge
+    const directPools = await h.asUser(outsider).from("group_pools").select("*").eq("group_id", gid);
+    expect(directPools.data).toHaveLength(0);
+    await expect(pledgeGroupPool(h.service, gid, outsider, poolId, 1000)).rejects.toMatchObject({ status: 403 });
+
+    // Non-creator / non-organizer cannot delete pool, but organizer can close & delete
+    const member2 = "u-mem2";
+    h.tables.profiles.push({ id: member2, display_name: "Тимур", locale: "ru" });
+    h.tables.group_members.push({ group_id: gid, user_id: member2, is_organizer: false, joined_at: "2026-12-01T00:02:00Z" });
+    await expect(deleteGroupPool(h.service, gid, member2, poolId)).rejects.toMatchObject({ status: 403 });
+
+    const closed = await toggleGroupPoolClosed(h.service, gid, org, poolId, true);
+    expect(closed[0].isClosed).toBe(true);
+    await expect(pledgeGroupPool(h.service, gid, member2, poolId, 2000)).rejects.toMatchObject({ status: 409 });
+
+    const afterDelete = await deleteGroupPool(h.service, gid, mem, poolId);
+    expect(afterDelete).toHaveLength(0);
   });
 });
 

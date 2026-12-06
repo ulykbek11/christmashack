@@ -585,6 +585,32 @@ img { max-width: 100%; display: block; }
 
 .details-box summary::-webkit-details-marker { display: none; }
 
+/* Group Pool Progress */
+.pool-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(206, 193, 171, 0.35);
+  overflow: hidden;
+  margin: 8px 0 6px;
+}
+
+.pool-bar-pledged {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(212, 168, 79, 0.55);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.pool-bar-paid {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--ok);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
 /* Progress Snow Globe */
 .festive-progress {
   display: flex;

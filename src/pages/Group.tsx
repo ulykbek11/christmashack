@@ -2,7 +2,9 @@ import { FormEvent, lazy, Suspense, useCallback, useEffect, useState } from "rea
 import { Link, useParams } from "react-router-dom";
 import { drawSecretSanta, seededRng } from "../../shared/draw";
 import { buildGroupNameMap } from "../../shared/names";
+import { RecipientDeliveryBox, SantaDeliveryBox } from "../components/Delivery";
 import { ElfAsk, ElfInbox, GiftHints, ThanksNote, useLinkPreview } from "../components/Extras";
+import { GroupPoolBox } from "../components/GroupPool";
 import { Avatar, FestiveProgress, Gift3D, GiftDivider, IconChat, IconCopy, IconShare, Top, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -802,6 +804,7 @@ export function GroupPage() {
           onDelete={removeWish}
         />
       ))}
+      {group.status === "gathering" ? <SantaDeliveryBox groupId={id} /> : null}
     </section>
   );
 
@@ -1022,6 +1025,7 @@ export function GroupPage() {
 
         <GiftHints groupId={id} budget={group.budget_kzt} />
         <ElfAsk assignmentId={recipient.assignment_id} />
+        <RecipientDeliveryBox groupId={id} assignmentId={recipient.assignment_id} onShipped={() => void load()} />
       </section>
 
       <section className="card">
@@ -1073,6 +1077,7 @@ export function GroupPage() {
         </div>
 
         <ElfInbox assignmentId={santa.assignment_id} />
+        <SantaDeliveryBox groupId={id} />
         <ThanksNote
           groupId={id}
           assignmentId={santa.assignment_id}
@@ -1135,6 +1140,9 @@ export function GroupPage() {
 
       {fairCard}
       {membersCard}
+      <section className="card" style={{ padding: "12px 14px" }}>
+        <GroupPoolBox groupId={id} isOrganizer={organizer} />
+      </section>
       {wishlistCard}
     </div>
   );
@@ -1171,6 +1179,9 @@ export function GroupPage() {
                 {inviteCard}
                 {wishlistCard}
                 {membersCard}
+                <section className="card" style={{ padding: "12px 14px" }}>
+                  <GroupPoolBox groupId={id} isOrganizer={organizer} />
+                </section>
                 {fairCard}
               </>
             ) : (
@@ -1178,6 +1189,9 @@ export function GroupPage() {
                 {wishlistCard}
                 {inviteCard}
                 {membersCard}
+                <section className="card" style={{ padding: "12px 14px" }}>
+                  <GroupPoolBox groupId={id} isOrganizer={organizer} />
+                </section>
                 {fairCard}
               </>
             )}

@@ -132,6 +132,41 @@ export async function notifyAssignmentStatus(
   return sentId !== null;
 }
 
+export async function notifyShipment(
+  db: SupabaseClient,
+  assignmentId: string,
+  actorId: string,
+  trackingCode: string | null,
+): Promise<boolean> {
+  const { data: assignment } = await db
+    .from("assignments")
+    .select("id, group_id, giver_id, recipient_id, shipped_at")
+    .eq("id", assignmentId)
+    .maybeSingle();
+  if (!assignment || assignment.giver_id !== actorId || !assignment.shipped_at) return false;
+
+  const targetUserId = assignment.recipient_id as string;
+  const dedupKey = `shipped:${assignment.id}:${(trackingCode || "sent").slice(0, 40)}`;
+  const { error } = await db.from("notification_log").insert({
+    group_id: assignment.group_id,
+    user_id: targetUserId,
+    kind: dedupKey,
+  });
+  if (error) return false;
+
+  const { data: secret } = await db.from("profile_secrets").select("telegram_id").eq("user_id", targetUserId).maybeSingle();
+  if (!secret?.telegram_id) return false;
+
+  const locale = await resolveUserLocale(db, targetUserId);
+  const { data: group } = await db.from("groups").select("name").eq("id", assignment.group_id).maybeSingle();
+  const groupName = (group?.name as string | null) || "Secret Santa";
+  const sentId = await sendTelegramMessage(
+    secret.telegram_id as string,
+    BOT_TEXT[locale].dmShipped(groupName, trackingCode),
+  );
+  return sentId !== null;
+}
+
 export async function notifyJoinedGroup(db: SupabaseClient, groupId: string, actorId: string): Promise<void> {
   const { data: member } = await db
     .from("group_members")
