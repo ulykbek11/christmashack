@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { StoryPlayer, type StoryData } from "../components/Story";
 import { supabase } from "../lib/supabase";
-import { Top } from "../components/ui";
-import { useToast } from "../components/ui";
+import { Top, useToast } from "../components/ui";
 
 export function StoryPage() {
   const { id = "" } = useParams();
@@ -27,9 +26,17 @@ export function StoryPage() {
       return;
     }
     const link = `${window.location.origin}/s/${data}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${story?.group.name ?? "Тайный Санта"} Wrapped`, url: link });
+        return;
+      } catch {
+        // fall through to copy
+      }
+    }
     try {
       await navigator.clipboard.writeText(link);
-      toast("Ссылка на историю скопирована");
+      toast("Ссылка на Wrapped скопирована");
     } catch {
       toast(link);
     }
@@ -38,7 +45,7 @@ export function StoryPage() {
   if (error) {
     return (
       <main className="screen">
-        <Top title="История" back />
+        <Top title="Wrapped" back />
         <div className="banner">{error}</div>
       </main>
     );
@@ -46,19 +53,18 @@ export function StoryPage() {
   if (!story) {
     return (
       <main className="screen">
-        <Top title="История" back />
-        <p className="muted">Собираем слайды…</p>
+        <Top title="Wrapped" back />
+        <div className="card-soft">
+          <p className="muted-light">Собираем ваш Wrapped…</p>
+        </div>
       </main>
     );
   }
 
   return (
     <main className="screen">
-      <Top title="История вечера" back />
-      <StoryPlayer story={story} />
-      <button type="button" className="btn btn-pine" style={{ marginTop: 12 }} onClick={publish}>
-        Скопировать публичную ссылку на историю
-      </button>
+      <Top title="Secret Santa Wrapped" back />
+      <StoryPlayer story={story} onShareLink={publish} />
     </main>
   );
 }
@@ -77,7 +83,7 @@ export function PublicStoryPage() {
   }, [token]);
 
   if (error) return <main className="screen"><div className="banner">{error}</div></main>;
-  if (!story) return <main className="screen"><p className="muted">Открываем историю…</p></main>;
+  if (!story) return <main className="screen"><div className="card-soft"><p className="muted-light">Открываем Wrapped…</p></div></main>;
   return (
     <main className="screen">
       <StoryPlayer story={story} />
