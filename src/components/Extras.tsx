@@ -19,8 +19,8 @@ export function useLinkPreview(url: string, enabled: boolean): Preview | null {
         .then((result) => {
           if (!cancel) setPreview(result);
         })
-        .catch((error: unknown) => {
-          if (!cancel) setPreview({ title: null, image: null, priceKzt: null, note: error instanceof Error ? error.message : "Заполните вручную" });
+        .catch(() => {
+          if (!cancel) setPreview(null);
         });
     }, 400);
     return () => {

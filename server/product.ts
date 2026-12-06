@@ -4,24 +4,26 @@ import { httpError } from "./http.js";
 
 const FALLBACK_RUB = 6.5;
 
-async function fetchPublic(raw: string, depth = 0): Promise<{ text: string; contentType: string }> {
+async function fetchPublic(raw: string, depth = 0): Promise<{ text: string; contentType: string; finalUrl: string }> {
   const url = assertPublicHttpsUrl(raw);
   const response = await fetch(url, {
     redirect: "manual",
     signal: AbortSignal.timeout(8000),
     headers: {
-      "User-Agent": "SecretSantaWishlist/1.0",
+      "User-Agent":
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
       Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
+      "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.5",
     },
   });
   if ([301, 302, 303, 307, 308].includes(response.status)) {
     const location = response.headers.get("location");
-    if (!location || depth >= 3) throw httpError(422, "Слишком много перенаправлений");
+    if (!location || depth >= 5) throw httpError(422, "Слишком много перенаправлений");
     return fetchPublic(new URL(location, url).toString(), depth + 1);
   }
-  if (!response.ok) throw httpError(422, "Магазин не отдал страницу. Заполните карточку вручную.");
+  if (!response.ok) throw httpError(422, "Магазин не отдал страницу.");
   const text = (await response.text()).slice(0, 500_000);
-  return { text, contentType: response.headers.get("content-type") || "" };
+  return { text, contentType: response.headers.get("content-type") || "", finalUrl: url.toString() };
 }
 
 async function rubPerKzt(): Promise<{ rate: number; source: "env" | "live" | "fallback" }> {
@@ -36,6 +38,12 @@ async function rubPerKzt(): Promise<{ rate: number; source: "env" | "live" | "fa
     // The fixed rate below keeps the form usable.
   }
   return { rate: FALLBACK_RUB, source: "fallback" };
+}
+
+function extractOgUrl(html: string): string | null {
+  const match = html.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i);
+  if (!match?.[1]) return null;
+  return match[1].replace(/&amp;/g, "&").trim();
 }
 
 export async function previewProduct(rawUrl: string): Promise<{
@@ -76,30 +84,45 @@ export async function previewProduct(rawUrl: string): Promise<{
     try {
       const html = await fetchPublic(page.toString());
       if (!html.contentType.includes("json") || source !== "wildberries") {
-        const parsed = parseProductHtml(html.text, page.toString());
+        const parsed = parseProductHtml(html.text, html.finalUrl);
         title = title || parsed.title;
         image = image || parsed.image;
         if (amount == null && parsed.amount != null) {
           amount = parsed.amount;
           currency = parsed.currency;
         }
+        if (source === "kaspi" && amount == null) {
+          const targetUrl = extractOgUrl(html.text);
+          if (targetUrl && targetUrl !== html.finalUrl) {
+            try {
+              const targetHtml = await fetchPublic(targetUrl);
+              const full = parseProductHtml(targetHtml.text, targetHtml.finalUrl);
+              title = full.title || title;
+              image = full.image || image;
+              if (full.amount != null) {
+                amount = full.amount;
+                currency = full.currency;
+              }
+            } catch {
+              // Keep metadata already parsed from the short link.
+            }
+          }
+        }
       }
-    } catch (error) {
-      if (!title && amount == null) {
-        throw error instanceof Error ? error : httpError(422, "Не удалось прочитать ссылку");
-      }
+    } catch {
+      // Return empty preview quietly so the user can fill fields manually.
     }
   }
 
   const rate = await rubPerKzt();
   const priceKzt = amount != null ? toKzt(amount, currency, rate.rate) : null;
-  const note = !title && priceKzt == null
-    ? "Ничего не нашли — заполните вручную."
+  const note = !title && priceKzt == null && !image
+    ? ""
     : priceKzt == null
-      ? "Название нашли, цену в тенге — нет. Можно вписать свою."
+      ? "Название найдено — при желании укажите цену."
       : currency === "RUB"
-        ? `Цена пересчитана из рублей по курсу ${rate.rate.toFixed(2)}${rate.source === "fallback" ? " (запасной)" : ""}.`
-        : "Данные с страницы товара. Проверьте перед сохранением.";
+        ? `Цена пересчитана из рублей по курсу ${rate.rate.toFixed(2)}.`
+        : "Данные подтянулись со страницы товара.";
 
   return { title, image, priceKzt, source, note };
 }

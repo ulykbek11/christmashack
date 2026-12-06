@@ -69,7 +69,7 @@ export function HomePage() {
     <main className="screen">
       <Top title="Тайный Санта" />
 
-      <div className="santa-stage" style={{ marginTop: 84 }}>
+      <div className="santa-stage" style={{ marginTop: 124 }}>
         <SantaPeek />
         <section className="card">
           <GiftDivider />

@@ -35,7 +35,7 @@ body {
   margin: 0;
   font-family: var(--font);
   font-size: 15px;
-  line-height: 1.48;
+  line-height: 1.55;
   color: var(--cream);
   background:
     linear-gradient(180deg, rgba(6, 26, 20, 0.2) 0%, rgba(6, 26, 20, 0.1) 55%, rgba(6, 26, 20, 0.34) 100%),
@@ -100,8 +100,8 @@ img { max-width: 100%; display: block; }
 .display {
   font-family: var(--display);
   font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
+  letter-spacing: 0;
+  line-height: 1.22;
   color: var(--ink);
 }
 
@@ -156,19 +156,23 @@ img { max-width: 100%; display: block; }
 /* Santa Peeking + Reference Cream Card */
 .santa-stage {
   position: relative;
-  margin-top: 98px;
+  margin-top: 138px;
 }
 
 .santa-peek-img {
   position: absolute;
-  top: -116px;
+  top: 0;
   left: 50%;
-  transform: translateX(-50%);
-  width: 248px;
+  transform: translateX(-50%) translateY(-86.5%);
+  width: 240px;
   height: auto;
   pointer-events: none;
   z-index: 4;
   user-select: none;
+}
+
+.santa-stage > .card {
+  padding-top: 32px;
 }
 
 .card, .card-gold {
@@ -177,7 +181,7 @@ img { max-width: 100%; display: block; }
   color: var(--ink);
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: var(--radius);
-  padding: 24px 20px;
+  padding: 24px 22px;
   box-shadow: 0 24px 56px rgba(4, 19, 14, 0.45);
 }
 
@@ -436,10 +440,10 @@ img { max-width: 100%; display: block; }
   color: var(--cream);
 }
 
-.row { display: flex; align-items: center; gap: 10px; }
-.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.muted { color: var(--ink-soft); font-size: 13.5px; line-height: 1.45; margin: 4px 0 0; }
-.muted-light { color: var(--cream-muted); font-size: 13.5px; line-height: 1.45; margin: 4px 0 0; }
+.row { display: flex; align-items: center; gap: 12px; }
+.between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.muted { color: var(--ink-soft); font-size: 13.5px; line-height: 1.55; margin: 6px 0 0; }
+.muted-light { color: var(--cream-muted); font-size: 13.5px; line-height: 1.55; margin: 6px 0 0; }
 
 .banner, .ok, .check {
   border-radius: 14px;
@@ -632,15 +636,38 @@ img { max-width: 100%; display: block; }
 
 .chat-dock {
   position: sticky;
-  bottom: 0;
+  bottom: calc(8px + env(safe-area-inset-bottom));
   display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 10px 0 calc(6px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(7, 33, 26, 0) 0%, rgba(7, 33, 26, 0.94) 30%);
+  padding: 6px 6px 6px 16px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: rgba(251, 246, 236, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 28px rgba(4, 19, 14, 0.34);
+  backdrop-filter: blur(12px);
 }
 
-.chat-dock input { flex: 1; border-radius: 999px; padding-left: 16px; }
-.chat-dock .btn { width: 48px; padding: 0; flex: none; }
+.chat-dock input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 8px 4px;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.chat-dock input:focus {
+  box-shadow: none;
+}
+
+.chat-dock .btn {
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+  flex: none;
+}
 
 .center-screen {
   min-height: 72dvh;

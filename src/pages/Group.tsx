@@ -447,12 +447,16 @@ export function GroupPage() {
           </label>
         ) : null}
 
-        {preview && !anti ? (
-          <div className="wish-card" style={{ marginTop: 10 }}>
+        {preview && !anti && (preview.title || preview.image || preview.priceKzt) ? (
+          <div className="wish-card" style={{ marginTop: 12 }}>
             {preview.image ? <img src={preview.image} alt="" className="wish-thumb" /> : null}
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{preview.title || "Ссылка распознана"}</div>
-              <div className="muted">{preview.note}{preview.priceKzt ? ` · ${formatKzt(preview.priceKzt)}` : ""}</div>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{preview.title || "Товар найден"}</div>
+              <div className="muted">
+                {preview.priceKzt ? formatKzt(preview.priceKzt) : ""}
+                {preview.priceKzt && preview.note ? " · " : ""}
+                {preview.note}
+              </div>
             </div>
           </div>
         ) : null}

@@ -74,7 +74,14 @@ function decodeHtml(value: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)));
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
+      const cp = Number.parseInt(hex, 16);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : "";
+    })
+    .replace(/&#(\d+);/g, (_, code: string) => {
+      const cp = Number(code);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : "";
+    });
 }
 
 function readNumber(raw: string | null): number | null {
@@ -166,7 +173,7 @@ export function parseProductHtml(html: string, pageUrl: string): ParsedProduct {
     "UNKNOWN",
   );
 
-  const title = cleanTitle(ld.title ?? ogTitle);
+  const title = cleanTitle(ld.title ?? ogTitle, source);
   const image = ld.image ?? ogImage;
   const amount = ld.amount ?? metaPrice ?? textPrice.amount;
   let currency: MoneyCurrency = "UNKNOWN";
@@ -178,9 +185,16 @@ export function parseProductHtml(html: string, pageUrl: string): ParsedProduct {
   return { title, image, amount, currency, source };
 }
 
-function cleanTitle(title: string | null): string | null {
+function cleanTitle(title: string | null, source: ParsedProduct["source"]): string | null {
   if (!title) return null;
-  const trimmed = title.replace(/\s+/g, " ").trim();
+  let trimmed = title.replace(/\s+/g, " ").trim();
+  if (source === "kaspi") {
+    trimmed = trimmed
+      .replace(/^Купить\s+/i, "")
+      .replace(/\s+[–-]\s*Магазин на Kaspi\.kz$/i, "")
+      .replace(/\s+в\s+(?:Алматы|Астане|Шымкенте|Караганде|Казахстане)$/i, "")
+      .trim();
+  }
   if (!trimmed) return null;
   return trimmed.slice(0, 180);
 }
